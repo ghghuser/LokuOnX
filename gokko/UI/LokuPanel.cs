@@ -29,8 +29,7 @@ public sealed class LokuPanel : Border
     {
         _client = client;
         Padding = new Thickness(12);
-        CornerRadius = new CornerRadius(10);
-        SetResourceReference(BackgroundProperty, "PanelBg");
+        SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Fg");   // 文字色をテーマに合わせる（タブの中で既定色に戻るのを防ぐ）
 
         var root = new StackPanel();
         root.Children.Add(_status);

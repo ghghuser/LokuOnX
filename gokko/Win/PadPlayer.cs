@@ -19,6 +19,9 @@ public sealed class PadPlayer : IDisposable
 
     public PadMixer Mixer { get; } = new();
 
+    /// <summary>出力が開かれている。</summary>
+    public bool Running => _out != null;
+
     public sealed record Device(string Id, string Name);
 
     public static List<Device> Devices()

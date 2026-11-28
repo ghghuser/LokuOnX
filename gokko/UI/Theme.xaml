@@ -202,7 +202,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
-                    <Border x:Name="B" Background="Transparent" CornerRadius="6" Padding="14,5" Margin="0,0,4,0" Cursor="Hand">
+                    <Border x:Name="B" Background="Transparent" CornerRadius="8,8,0,0" Padding="16,6" Margin="0,0,2,0" Cursor="Hand">
                         <ContentPresenter ContentSource="Header" HorizontalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -210,8 +210,8 @@
                             <Setter TargetName="B" Property="Background" Value="{DynamicResource CtrlBg}"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="B" Property="Background" Value="{DynamicResource Accent}"/>
-                            <Setter Property="Foreground" Value="{DynamicResource AccentFg}"/>
+                            <Setter TargetName="B" Property="Background" Value="{DynamicResource PanelBg}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -223,6 +223,7 @@
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Padding" Value="0"/>
+        <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabControl">
@@ -231,8 +232,10 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TabPanel Grid.Row="0" IsItemsHost="True" Margin="0,0,0,6"/>
-                        <ContentPresenter Grid.Row="1" ContentSource="SelectedContent"/>
+                        <TabPanel Grid.Row="0" IsItemsHost="True" Margin="0"/>
+                        <Border Grid.Row="1" Background="{DynamicResource PanelBg}" CornerRadius="0,10,10,10" TextElement.Foreground="{DynamicResource Fg}">
+                            <ContentPresenter ContentSource="SelectedContent"/>
+                        </Border>
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>

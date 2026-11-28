@@ -3,9 +3,16 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="clr-namespace:Recorder.UI">
     <WrapPanel>
-        <ComboBox x:Name="ProfileBox" Tag="InputBg" Width="220" IsEditable="True" Margin="0,0,8,2"
-                  ToolTip="{ui:T profilebar.profilebox.tooltip}"
-                  SelectionChanged="Profile_Selected" DropDownOpened="Profile_DropDownOpened"/>
+        <Grid Margin="0,0,8,2">
+            <ComboBox x:Name="ProfileBox" Tag="InputBg" Width="220" IsEditable="True" IsTextSearchEnabled="False"
+                      ToolTip="{ui:T profilebar.profilebox.tooltip}"
+                      DropDownClosed="Profile_DropDownClosed" DropDownOpened="Profile_DropDownOpened"
+                      IsKeyboardFocusWithinChanged="Box_FocusChanged"/>
+            <TextBlock x:Name="Placeholder" IsHitTestVisible="False" Opacity="0.45" Margin="8,0,0,0" VerticalAlignment="Center"
+                       HorizontalAlignment="Left" Visibility="Collapsed" Text="{ui:T profile.empty}"/>
+        </Grid>
+        <TextBlock x:Name="DirtyText" VerticalAlignment="Center" Margin="0,0,10,2" FontWeight="SemiBold" Visibility="Collapsed"
+                   Foreground="{DynamicResource CautionFg}" Text="{ui:T profile.dirty}"/>
         <Button Content="{ui:T profilebar.button1.content}" Padding="12,3" Margin="0,0,6,2" Click="Save_Click"/>
         <Button Content="{ui:T profilebar.button2.content}" Padding="12,3" Margin="0,0,6,2" Click="Delete_Click"/>
         <Button Content="{ui:T profilebar.button3.content}" Padding="12,3" Margin="0,0,6,2" Click="Revert_Click"

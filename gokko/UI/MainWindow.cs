@@ -89,7 +89,7 @@ public sealed class MainWindow : Window
 
         _client.StateChanged += s => Dispatcher.BeginInvoke(() => _loku.Apply(s));
         _client.ConnectionChanged += c => Dispatcher.BeginInvoke(() => { if (!c) _loku.Apply(null); });
-        _tick.Tick += (_, _) => RefreshPlaying();
+        _tick.Tick += (_, _) => { RefreshPlaying(); Watchdog(); };
         _reconnect.Tick += async (_, _) => await TryConnect();
         Loaded += async (_, _) =>
         {
@@ -188,7 +188,7 @@ public sealed class MainWindow : Window
         middle.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(372) });
         Grid.SetColumn(_tiles, 0);
         middle.Children.Add(_tiles);
-        var tabs = new TabControl { Margin = new Thickness(14, 0, 0, 0) };
+        var tabs = new TabControl { Margin = new Thickness(14, 0, 0, 0), Padding = new Thickness(0) };
         tabs.Items.Add(new TabItem { Header = Loc.Get("g.tab.loku"), Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _loku } });
         Grid.SetColumn(tabs, 1);
         middle.Children.Add(tabs);
@@ -205,16 +205,21 @@ public sealed class MainWindow : Window
 
     private static UIElement Stepper(string label, TextBlock value, Action up, Action down)
     {
-        var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 12, 0) };
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
         p.Children.Add(new TextBlock { Text = Loc.Get(label), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
-        var u = new Button { Content = "▲", Padding = new Thickness(7, 2, 7, 2), ToolTip = Loc.Get("g.size.up") };
-        var d = new Button { Content = "▼", Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(4, 0, 0, 0), ToolTip = Loc.Get("g.size.down") };
-        u.Click += (_, _) => up();
-        d.Click += (_, _) => down();
         p.Children.Add(value);
-        p.Children.Add(u);
-        p.Children.Add(d);
+        var col = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+        col.Children.Add(Small("▲", Loc.Get("g.size.up"), up));
+        col.Children.Add(Small("▼", Loc.Get("g.size.down"), down));
+        p.Children.Add(col);
         return p;
+    }
+
+    private static Button Small(string text, string tip, Action click)
+    {
+        var b = new Button { Content = text, ToolTip = tip, FontSize = 7, Padding = new Thickness(0), MinWidth = 0, MinHeight = 0, Width = 20, Height = 11, Margin = new Thickness(0, 0, 0, 1) };
+        b.Click += (_, _) => click();
+        return b;
     }
 
     private void ShowPalette()
@@ -476,6 +481,23 @@ public sealed class MainWindow : Window
     }
 
     // ---- 出力 ----
+
+    private int _watchCount;
+
+    /// <summary>約1秒ごとに、音を作る側の例外と、出力が止まっていないか（音が出続ける不具合の対策）を見る。止まっていれば出力を開き直す。</summary>
+    private void Watchdog()
+    {
+        if (++_watchCount < 25) return;
+        _watchCount = 0;
+        var err = _player.Mixer.TakeError();
+        if (err != null) ShowStatus(Loc.Get("g.mix.err", err));
+        if (_player.Running && Environment.TickCount64 - _player.Mixer.LastReadTick > 1500)
+        {
+            _pads.StopAll();
+            StartOutput();
+            ShowStatus(Loc.Get("g.out.stalled"));
+        }
+    }
 
     private void StartOutput()
     {

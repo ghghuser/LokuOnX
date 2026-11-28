@@ -24,6 +24,14 @@ public sealed class PadMixer
     private readonly List<Voice> _voices = new();
     private readonly object _lock = new();
     private double _masterDb;
+    private long _lastReadTick;
+    private string? _lastError;
+
+    /// <summary>最後に <see cref="Read"/> が呼ばれた時刻（Environment.TickCount64）。出力が止まっていないかの監視用。</summary>
+    public long LastReadTick => Interlocked.Read(ref _lastReadTick);
+
+    /// <summary>音を作る側で起きた例外の内容（読み出すと消える）。</summary>
+    public string? TakeError() => Interlocked.Exchange(ref _lastError, null);
 
     /// <summary>全体の音量（dB）。左端（<see cref="PadConfig.MinDb"/>）はミュート。</summary>
     public double MasterDb
@@ -90,8 +98,10 @@ public sealed class PadMixer
     /// <summary>buffer の offset から count 個（L,R のインターリーブ）を埋める。無音でも必ず count 個ぶん返す。</summary>
     public int Read(float[] buffer, int offset, int count)
     {
+        Interlocked.Exchange(ref _lastReadTick, Environment.TickCount64);
         Array.Clear(buffer, offset, count);
         var master = PadConfig.ToGain(MasterDb);
+        if (!float.IsFinite(master)) master = 0f;
         var frames = count / 2;
         lock (_lock)
         {
@@ -125,8 +135,9 @@ public sealed class PadMixer
                 if (done) _voices.RemoveAt(vi);
             }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                Interlocked.Exchange(ref _lastError, ex.GetType().Name + ": " + ex.Message);
                 _voices.Clear();   // 音を出す側のスレッドで例外を出さない（出力が止まったままになるのを防ぐ）
                 Array.Clear(buffer, offset, count);
             }
@@ -134,7 +145,8 @@ public sealed class PadMixer
         for (var i = 0; i < count; i++)
         {
             var s = buffer[offset + i];
-            if (s > 1f) buffer[offset + i] = 1f;
+            if (!float.IsFinite(s)) buffer[offset + i] = 0f;   // NaN・無限大はノイズ（ブーという音）の原因になる
+            else if (s > 1f) buffer[offset + i] = 1f;
             else if (s < -1f) buffer[offset + i] = -1f;
         }
         return count;

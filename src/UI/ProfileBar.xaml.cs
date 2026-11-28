@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
 using Recorder.Core;
 
 namespace Recorder.UI;
@@ -26,13 +28,50 @@ public partial class ProfileBar : UserControl
     /// <summary>保存・書き出しの直前に呼ばれる（入力途中の欄を設定へ反映する）。</summary>
     public Action? Prepare { get; set; }
 
-    public ProfileBar() => InitializeComponent();
+    private string _active = "";          // いま使っているプロファイル（保存されているもの）。無ければ空
+    private string? _baseline;            // 使い始め・保存した時点の設定（変更の検出用）
+    private bool _baselinePending = true; // 画面の読み直しが終わってから、次の周期で基準を取る
+    private string? _openSel;
+    private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(500) };
+
+    public ProfileBar()
+    {
+        InitializeComponent();
+        ProfileBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => UpdatePlaceholder()));
+        _watch.Tick += (_, _) => Watch();
+        Loaded += (_, _) => _watch.Start();
+        Unloaded += (_, _) => _watch.Stop();
+    }
 
     public void Init(Settings settings)
     {
         _s = settings;
         Reload(null);
+        _active = _s.Profiles.Any(p => p.Name == _s.CurrentProfile) ? _s.CurrentProfile : "";
+        _baselinePending = true;
     }
+
+    /// <summary>名前に関係なく、設定の中身だけを文字にする（変更の有無の比較用）。</summary>
+    private string Snapshot() => _s == null ? "" : ProfileJson.ToFile(_s.CaptureProfile("_"));
+
+    private void Watch()
+    {
+        if (_s == null) return;
+        if (_baselinePending) { _baseline = Snapshot(); _baselinePending = false; }
+        var dirty = _active.Length > 0 && _baseline != null && Snapshot() != _baseline;
+        DirtyText.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
+        ProfileBox.SetResourceReference(Control.ForegroundProperty, dirty ? "CautionFg" : "WindowFg");
+    }
+
+    private bool IsDirty => _active.Length > 0 && _baseline != null && Snapshot() != _baseline;
+
+    private void UpdatePlaceholder()
+    {
+        var empty = _s != null && _s.Profiles.Count == 0 && string.IsNullOrEmpty(ProfileBox.Text) && !ProfileBox.IsKeyboardFocusWithin;
+        Placeholder.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Box_FocusChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdatePlaceholder();
 
     /// <summary>一覧を読み直す。select があればそれを選ぶ。</summary>
     public void Reload(string? select)
@@ -45,15 +84,24 @@ public partial class ProfileBar : UserControl
         var cur = select ?? _s.CurrentProfile;
         if (names.Contains(cur)) ProfileBox.SelectedItem = cur; else ProfileBox.Text = select ?? "";
         _loading = was;
+        UpdatePlaceholder();
     }
 
-    private void Profile_Selected(object sender, SelectionChangedEventArgs e)
+    /// <summary>プルダウンから別のプロファイルを選んだときだけ切り替える（名前を打ち込んだだけでは切り替えない）。</summary>
+    private void Profile_DropDownClosed(object? sender, EventArgs e)
     {
-        if (_loading || _s == null || ProfileBox.SelectedItem is not string name) return;
+        if (_loading || _s == null || ProfileBox.SelectedItem is not string name || name == _openSel) return;
         var p = _s.Profiles.FirstOrDefault(x => x.Name == name);
         if (p == null) return;
+        if (IsDirty && !ConfirmDialog.Ask(Window.GetWindow(this), Loc.Get("profile.discardConfirm", name)))
+        {
+            Reload(_active);   // 取りやめ: 元の名前に戻す
+            return;
+        }
         Acting?.Invoke();
         _s.ApplyProfile(p);
+        _active = name;
+        _baselinePending = true;
         Applied?.Invoke();
     }
 
@@ -63,10 +111,15 @@ public partial class ProfileBar : UserControl
         Acting?.Invoke();
         var name = ProfileBox.Text.Trim();
         if (name.Length == 0) { Error?.Invoke(Loc.Get("profile.err.noName")); return; }
+        var exists = _s.Profiles.Any(p => string.Equals(p.Name, name, StringComparison.CurrentCultureIgnoreCase));
+        if (exists && !string.Equals(name, _active, StringComparison.CurrentCultureIgnoreCase)
+            && !ConfirmDialog.Ask(Window.GetWindow(this), Loc.Get("profile.overwriteConfirm", name))) return;
         Prepare?.Invoke();
         _s.SaveProfile(_s.CaptureProfile(name));
         if (_s.SaveError != null) { Error?.Invoke(Loc.Get("profile.err.saveFailed", _s.SaveError)); return; }
         _s.CurrentProfile = name;
+        _active = name;
+        _baselinePending = true;
         Reload(name);
         Stored?.Invoke();
     }
@@ -80,6 +133,8 @@ public partial class ProfileBar : UserControl
         var p = _s.Profiles.FirstOrDefault(x => x.Name == name);
         if (p == null) { Error?.Invoke(Loc.Get("profile.err.noSuch")); return; }
         _s.ApplyProfile(p);
+        _active = p.Name;
+        _baselinePending = true;
         Applied?.Invoke();
     }
 
@@ -92,6 +147,7 @@ public partial class ProfileBar : UserControl
         if (!ConfirmDialog.Ask(Window.GetWindow(this), Loc.Get("profile.deleteConfirm", name))) return;
         _s.DeleteProfile(name);
         if (_s.CurrentProfile == name) _s.CurrentProfile = "";
+        if (_active == name) _active = "";
         Reload("");
         Stored?.Invoke();
     }
@@ -103,6 +159,7 @@ public partial class ProfileBar : UserControl
         var text = ProfileBox.Text;
         Reload(text);
         ProfileBox.Text = text;
+        _openSel = ProfileBox.SelectedItem as string;
     }
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
