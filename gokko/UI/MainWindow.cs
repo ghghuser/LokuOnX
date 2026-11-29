@@ -502,7 +502,7 @@ public sealed class MainWindow : Window
     private void StartOutput()
     {
         var err = _player.Start(_settings.OutputDeviceId);
-        if (err != null) ShowStatus(Loc.Get("g.out.err", err));
+        ShowStatus(err != null ? Loc.Get("g.out.err", err) : Loc.Get("g.out.info", _player.Info));
     }
 
     private void OutputChanged()
