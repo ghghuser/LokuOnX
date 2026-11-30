@@ -75,6 +75,10 @@ public sealed partial class MainWindow : Window
         catch (Exception) { /* アイコンが無くても動く */ }
         Content = BuildLayout();
         BuildTiles();
+        // 入力欄の外をクリックしたら入力欄からフォーカスを外す（テンキーでまたパッドを鳴らせるように）
+        _tiles.Focusable = true;
+        _tiles.FocusVisualStyle = null;
+        PreviewMouseDown += (_, _) => { if (Keyboard.FocusedElement is TextBox t && !t.IsMouseOver) _tiles.Focus(); };
         PreviewKeyDown += OnKeyDown;
         PreviewKeyUp += OnKeyUp;
         Deactivated += (_, _) => ReleaseAllHeld();
