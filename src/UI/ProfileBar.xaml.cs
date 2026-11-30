@@ -37,7 +37,7 @@ public partial class ProfileBar : UserControl
     public ProfileBar()
     {
         InitializeComponent();
-        ProfileBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => UpdatePlaceholder()));
+        ProfileBox.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => { UpdatePlaceholder(); NoteText.Visibility = Visibility.Collapsed; }));
         _watch.Tick += (_, _) => Watch();
         Loaded += (_, _) => _watch.Start();
         Unloaded += (_, _) => _watch.Stop();
@@ -61,6 +61,13 @@ public partial class ProfileBar : UserControl
         var dirty = _active.Length > 0 && _baseline != null && Snapshot() != _baseline;
         DirtyText.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
         ProfileBox.SetResourceReference(Control.ForegroundProperty, dirty ? "CautionFg" : "WindowFg");
+    }
+
+    /// <summary>入力まちがいの知らせを、プロファイル欄の横に赤文字で出す（次の操作・入力で消える）。</summary>
+    private void Note(string text)
+    {
+        NoteText.Text = text;
+        NoteText.Visibility = Visibility.Visible;
     }
 
     private bool IsDirty => _active.Length > 0 && _baseline != null && Snapshot() != _baseline;
@@ -109,8 +116,9 @@ public partial class ProfileBar : UserControl
     {
         if (_s == null) return;
         Acting?.Invoke();
+        NoteText.Visibility = Visibility.Collapsed;
         var name = ProfileBox.Text.Trim();
-        if (name.Length == 0) { Error?.Invoke(Loc.Get("profile.err.noName")); return; }
+        if (name.Length == 0) { Note(Loc.Get("profile.err.noName")); return; }
         var exists = _s.Profiles.Any(p => string.Equals(p.Name, name, StringComparison.CurrentCultureIgnoreCase));
         if (exists && !string.Equals(name, _active, StringComparison.CurrentCultureIgnoreCase)
             && !ConfirmDialog.Ask(Window.GetWindow(this), Loc.Get("profile.overwriteConfirm", name))) return;
@@ -131,7 +139,7 @@ public partial class ProfileBar : UserControl
         Acting?.Invoke();
         var name = ProfileBox.Text.Trim();
         var p = _s.Profiles.FirstOrDefault(x => x.Name == name);
-        if (p == null) { Error?.Invoke(Loc.Get("profile.err.noSuch")); return; }
+        if (p == null) { Note(Loc.Get("profile.err.noSuch")); return; }
         _s.ApplyProfile(p);
         _active = p.Name;
         _baselinePending = true;
@@ -143,7 +151,7 @@ public partial class ProfileBar : UserControl
         if (_s == null) return;
         Acting?.Invoke();
         var name = ProfileBox.Text.Trim();
-        if (!_s.Profiles.Any(p => p.Name == name)) { Error?.Invoke(Loc.Get("profile.err.noSuch")); return; }
+        if (!_s.Profiles.Any(p => p.Name == name)) { Note(Loc.Get("profile.err.noSuch")); return; }
         if (!ConfirmDialog.Ask(Window.GetWindow(this), Loc.Get("profile.deleteConfirm", name))) return;
         _s.DeleteProfile(name);
         if (_s.CurrentProfile == name) _s.CurrentProfile = "";
