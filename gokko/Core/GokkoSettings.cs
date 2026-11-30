@@ -29,6 +29,8 @@ public sealed class GokkoSettings
         var apps = new List<string>();
         for (var i = 1; i <= LauncherList.Max; i++) apps.Add(_ini.Get("Launcher", "App" + i, ""));
         Launcher = LauncherList.Clean(apps);
+        CueProfile = _ini.Get("Cue", "Profile", "");
+        CueRect = _ini.Get("Cue", "Window", "");
         Bank.Load(_ini);
     }
 
@@ -55,6 +57,10 @@ public sealed class GokkoSettings
     /// <summary>色を付けた枠（キー → 色の番号）。</summary>
     public Dictionary<string, int> Borders { get; } = new();
     public List<string> Launcher { get; set; }
+    /// <summary>使っているキューシートのプロファイル名（空＝なし）。</summary>
+    public string CueProfile { get; set; }
+    /// <summary>キューシートの別ウィンドウの位置と大きさ（左,上,幅,高さ）。</summary>
+    public string CueRect { get; set; }
 
     public void Save()
     {
@@ -77,6 +83,8 @@ public sealed class GokkoSettings
             if (i <= list.Count) _ini.Set("Launcher", "App" + i, list[i - 1]);
             else _ini.Remove("Launcher", "App" + i);
         }
+        _ini.Set("Cue", "Profile", CueProfile);
+        _ini.Set("Cue", "Window", CueRect);
         Bank.Save(_ini);
         _ini.Save();
     }

@@ -16,8 +16,11 @@ public sealed class PadMixer
         public int Pos;
         public bool Loop;
         public float Gain;
+        public int FadeInTotal = FadeInFrames;
         public int FadeInLeft = FadeInFrames;
+        public int EndFade;
         public bool Stopping;
+        public int FadeOutTotal = FadeOutFrames;
         public int FadeOutLeft;
     }
 
@@ -41,24 +44,27 @@ public sealed class PadMixer
     }
 
     /// <summary>鳴らす。同じ id が鳴っていれば、そちらはフェードアウトさせて新しく頭から。</summary>
-    public void Start(int id, PadClip clip, bool loop, double volumeDb)
+    /// <param name="fadeIn">頭のフェードイン（フレーム数）。</param>
+    /// <param name="endFade">ループしないとき、曲の終わりにかけるフェードアウト（フレーム数。0＝なし）。</param>
+    public void Start(int id, PadClip clip, bool loop, double volumeDb, int fadeIn = FadeInFrames, int endFade = 0)
     {
         if (clip.Frames == 0) return;
         lock (_lock)
         {
-            foreach (var v in _voices) if (v.Id == id) BeginFadeOut(v);
-            _voices.Add(new Voice { Id = id, Clip = clip, Loop = loop, Gain = PadConfig.ToGain(volumeDb) });
+            foreach (var v in _voices) if (v.Id == id) BeginFadeOut(v, FadeOutFrames);
+            var fade = Math.Max(1, fadeIn);
+            _voices.Add(new Voice { Id = id, Clip = clip, Loop = loop, Gain = PadConfig.ToGain(volumeDb), FadeInTotal = fade, FadeInLeft = fade, EndFade = loop ? 0 : Math.Max(0, endFade) });
         }
     }
 
-    public void Stop(int id)
+    public void Stop(int id, int fadeFrames = FadeOutFrames)
     {
-        lock (_lock) foreach (var v in _voices) if (v.Id == id) BeginFadeOut(v);
+        lock (_lock) foreach (var v in _voices) if (v.Id == id) BeginFadeOut(v, fadeFrames);
     }
 
     public void StopAll()
     {
-        lock (_lock) foreach (var v in _voices) BeginFadeOut(v);
+        lock (_lock) foreach (var v in _voices) BeginFadeOut(v, FadeOutFrames);
     }
 
     /// <summary>フェードなしで、すべて即座に止める（「全停止」・設定の変更・異常時の最後の手段）。</summary>
@@ -73,16 +79,28 @@ public sealed class PadMixer
         lock (_lock) _voices.RemoveAll(v => v.Id == id);
     }
 
-    private static void BeginFadeOut(Voice v)
+    private static void BeginFadeOut(Voice v, int frames)
     {
-        if (v.Stopping) return;
+        frames = Math.Max(1, frames);
+        if (v.Stopping)
+        {
+            if (frames >= v.FadeOutLeft) return;   // もっと早く消える予定ならそのまま
+            v.Gain *= (float)v.FadeOutLeft / v.FadeOutTotal;   // いまの大きさから短いフェードへ
+        }
         v.Stopping = true;
-        v.FadeOutLeft = FadeOutFrames;
+        v.FadeOutTotal = frames;
+        v.FadeOutLeft = frames;
     }
 
     public bool IsPlaying(int id)
     {
         lock (_lock) return _voices.Any(v => v.Id == id && !v.Stopping);
+    }
+
+    /// <summary>フェードアウト中も含めて、まだ音が残っているか。</summary>
+    public bool IsAlive(int id)
+    {
+        lock (_lock) return _voices.Any(v => v.Id == id);
     }
 
     /// <summary>いま鳴っているパッドの進み具合（0〜1）。鳴っていなければ 0。</summary>
@@ -120,10 +138,11 @@ public sealed class PadMixer
                         else { done = true; break; }
                     }
                     var env = v.Gain * master;
-                    if (v.FadeInLeft > 0) { env *= 1f - (float)v.FadeInLeft / FadeInFrames; v.FadeInLeft--; }
+                    if (v.FadeInLeft > 0) { env *= 1f - (float)v.FadeInLeft / v.FadeInTotal; v.FadeInLeft--; }
+                    if (v.EndFade > 0 && v.Clip.Frames - v.Pos < v.EndFade) env *= (float)(v.Clip.Frames - v.Pos) / v.EndFade;
                     if (v.Stopping)
                     {
-                        env *= (float)v.FadeOutLeft / FadeOutFrames;
+                        env *= (float)v.FadeOutLeft / v.FadeOutTotal;
                         v.FadeOutLeft--;
                     }
                     var o = offset + f * 2;

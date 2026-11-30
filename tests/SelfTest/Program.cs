@@ -28,6 +28,7 @@ HubTests.Run(new CheckFn(Check), Section);
 GainTests.Run(new CheckFn(Check), Section);
 ControlTests.Run(new CheckFn(Check), Section);
 GokkoTests.Run(new CheckFn(Check), Section);
+CueTests.Run(new CheckFn(Check), Section);
 TagEditTests.Run(new CheckFn(Check), Section);
 EngineTests.Run(new CheckFn(Check), Section);
 OutputHubTests.Run(new CheckFn(Check), Section);

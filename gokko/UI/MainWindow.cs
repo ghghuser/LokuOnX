@@ -14,7 +14,7 @@ using Recorder.UI;
 namespace Gokko.UI;
 
 /// <summary>Gokko4DJ のメイン画面: 左にサウンドパッドのタイル（横・縦とも最大10）、右にタブ（LokuOnX の操作）、下にランチャー。</summary>
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     /// <summary>テンキーに合わせた、左上4×4のキー（行ごと）。</summary>
     private static readonly Key[] PadKeys =
@@ -89,7 +89,7 @@ public sealed class MainWindow : Window
 
         _client.StateChanged += s => Dispatcher.BeginInvoke(() => _loku.Apply(s));
         _client.ConnectionChanged += c => Dispatcher.BeginInvoke(() => { if (!c) _loku.Apply(null); });
-        _tick.Tick += (_, _) => { RefreshPlaying(); Watchdog(); };
+        _tick.Tick += (_, _) => { TickCue(); RefreshPlaying(); Watchdog(); };
         _reconnect.Tick += async (_, _) => await TryConnect();
         Loaded += async (_, _) =>
         {
@@ -129,7 +129,7 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(settings, Dock.Right);
         top.Children.Add(settings);
         var stop = new Button { Content = Loc.Get("g.stopall"), ToolTip = Loc.Get("g.stopall.tip"), Margin = new Thickness(12, 0, 0, 0) };
-        stop.Click += (_, _) => _pads.StopAll();
+        stop.Click += (_, _) => StopEverything();
         DockPanel.SetDock(stop, Dock.Right);
         top.Children.Add(stop);
         var masterBox = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0) };
@@ -190,6 +190,7 @@ public sealed class MainWindow : Window
         middle.Children.Add(_tiles);
         var tabs = new TabControl { Margin = new Thickness(14, 0, 0, 0), Padding = new Thickness(0) };
         tabs.Items.Add(new TabItem { Header = Loc.Get("g.tab.loku"), Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _loku } });
+        tabs.Items.Add(BuildCueTab());
         Grid.SetColumn(tabs, 1);
         middle.Children.Add(tabs);
         Grid.SetRow(middle, 2);
@@ -236,6 +237,7 @@ public sealed class MainWindow : Window
         _settings.Theme = mode;
         ThemeManager.Apply(mode);
         ShowPalette();
+        _cuePanel.ApplyTheme();
         SaveSettings();
     }
 
@@ -455,7 +457,8 @@ public sealed class MainWindow : Window
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) { _pads.StopAll(); e.Handled = true; return; }
+        if (e.Key == Key.Escape) { StopEverything(); e.Handled = true; return; }
+        if (Keyboard.FocusedElement is TextBox) return;   // 文字を打っているときは、テンキーでパッドを鳴らさない
         if (e.IsRepeat || Keyboard.Modifiers != ModifierKeys.None) return;
         if (!_keyMap.TryGetValue(e.Key, out var id) || _heldKeys.ContainsKey(e.Key)) return;
         var p = _settings.Bank[id];
@@ -493,7 +496,7 @@ public sealed class MainWindow : Window
         if (err != null) ShowStatus(Loc.Get("g.mix.err", err));
         if (_player.Running && Environment.TickCount64 - _player.Mixer.LastReadTick > 1500)
         {
-            _pads.StopAll();
+            StopEverything();
             StartOutput();
             ShowStatus(Loc.Get("g.out.stalled"));
         }
@@ -595,7 +598,7 @@ public sealed class MainWindow : Window
     private void OnTrayCommand(int id)
     {
         if (id == 1) ShowFromTray();
-        else if (id == 2) _pads.StopAll();
+        else if (id == 2) StopEverything();
         else if (id == 3) Close();
     }
 
@@ -626,7 +629,8 @@ public sealed class MainWindow : Window
         }
         _tick.Stop();
         _reconnect.Stop();
-        _pads.StopAll();
+        _cueWindow?.Close();
+        StopEverything();
         _tray.Dispose();
         _msg.Dispose();
         _client.Dispose();
