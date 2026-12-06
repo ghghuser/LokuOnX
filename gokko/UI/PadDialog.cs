@@ -17,6 +17,7 @@ public sealed class PadDialog : Window
     private readonly TextBlock _volText = new() { Width = 64, TextAlignment = TextAlignment.Right };
     private readonly List<Border> _swatches = new();
     private int _color;
+    private CustomSwatch _custom = null!;
 
     public PadConfig? Result { get; private set; }
 
@@ -78,6 +79,8 @@ public sealed class PadDialog : Window
             _swatches.Add(sw);
             colors.Children.Add(sw);
         }
+        _custom = new CustomSwatch(26, 4, () => _color, c => { _color = c; ShowColor(); }, this);
+        colors.Children.Add(_custom);
         Row(4, "g.dlg.color", colors);
         ShowColor();
 
@@ -99,6 +102,7 @@ public sealed class PadDialog : Window
     {
         for (var i = 0; i < _swatches.Count; i++)
             _swatches[i].BorderBrush = i == _color ? Brushes.White : Brushes.Transparent;
+        _custom?.Show(_color, Brushes.White);
     }
 
     private void Browse()

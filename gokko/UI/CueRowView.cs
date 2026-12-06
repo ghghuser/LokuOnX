@@ -33,7 +33,7 @@ public sealed class CueRowView : Border
         else
         {
             var c = ((SolidColorBrush)PadBrushes.Fill(row.Color)).Color;
-            Background = new SolidColorBrush(Color.FromArgb((byte)(ThemeManager.IsDark ? 120 : 90), c.R, c.G, c.B));
+            Background = new SolidColorBrush(Color.FromArgb((byte)(ThemeManager.IsDark ? 95 : 70), c.R, c.G, c.B));
         }
 
         var line = new Grid();

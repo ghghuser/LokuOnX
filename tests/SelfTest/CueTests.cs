@@ -87,6 +87,14 @@ static class CueTests
             }
             finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
         }
+        section("自由な色");
+        {
+            var c = PadColor.Custom(0x3A, 0x7B, 0xD5);
+            check(PadColor.IsCustom(c) && !PadColor.IsCustom(7) && !PadColor.IsCustom(-1), "自由な色の判定");
+            check(PadColor.Hex(c) == "#3A7BD5" && PadColor.TryParseHex("#3a7bd5", out var p) && p == c && !PadColor.TryParseHex("#12", out _), "16進の読み書き");
+            check(new PadConfig("", "", PadMode.Once, 0, c).Normalize().Color == c && new PadConfig("", "", PadMode.Once, 0, 9).Normalize().Color == 1, "パッドの色");
+            check(new CueRow { Color = c }.Normalize().Color == c && new CueRow { Color = 99 }.Normalize().Color == -1, "行の色");
+        }
         section("キューシート: 順不同の選曲とミキサーのフェード");
         {
             var sh = new CueShuffle(new[] { "a", "b", "c" }, new Random(3));

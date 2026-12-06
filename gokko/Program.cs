@@ -10,7 +10,14 @@ public static class Program
     public static int Main()
     {
         using var mutex = new Mutex(true, "Gokko4DJ." + ControlProtocol.PipeName(AppContext.BaseDirectory, "Gokko4DJ"), out var first);
-        if (!first) return 0;   // 同じフォルダのexeの二重起動はしない
+        if (!first)
+        {
+            // 同じフォルダのexeの二重起動はしない（知らせてから終わる）
+            using var res0 = Assembly.GetExecutingAssembly().GetManifestResourceStream("Lang.ja.ini");
+            Loc.Init(res0, AppContext.BaseDirectory, "gokko-ja");
+            MessageBox.Show(Loc.Get("g.app.running"), Loc.Get("g.title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return 0;
+        }
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         using (var res = Assembly.GetExecutingAssembly().GetManifestResourceStream("Lang.ja.ini"))
             Loc.Init(res, AppContext.BaseDirectory, "gokko-ja");   // 外部ファイルは読まない（LokuOnX の Lang/ja.ini と混ざらないよう、埋め込みだけを使う）

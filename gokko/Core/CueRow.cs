@@ -59,7 +59,7 @@ public sealed record CueRow
             Overlap = Enum.IsDefined(Overlap) ? Overlap : CueOverlap.Cross,
             FadeIn = Fade(FadeIn),
             FadeOut = Fade(FadeOut),
-            Color = Color >= 0 && Color < PadConfig.ColorCount ? Color : -1,
+            Color = (Color >= 0 && Color < PadConfig.ColorCount) || PadColor.IsCustom(Color) ? Color : -1,
         };
     }
 

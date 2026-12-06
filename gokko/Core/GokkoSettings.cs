@@ -24,7 +24,7 @@ public sealed class GokkoSettings
         for (var r = 0; r < PadBank.Side; r++)
             for (var c = 0; c < PadBank.Side; c++)
                 foreach (var k in new[] { BorderKey(true, r, c), BorderKey(false, r, c) })
-                    if (int.TryParse(_ini.Get("Borders", k, ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out var ci) && ci >= 0 && ci < PadConfig.ColorCount)
+                    if (int.TryParse(_ini.Get("Borders", k, ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out var ci) && ((ci >= 0 && ci < PadConfig.ColorCount) || PadColor.IsCustom(ci)))
                         Borders[k] = ci;
         var apps = new List<string>();
         for (var i = 1; i <= LauncherList.Max; i++) apps.Add(_ini.Get("Launcher", "App" + i, ""));

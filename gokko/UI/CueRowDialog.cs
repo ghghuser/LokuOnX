@@ -31,6 +31,7 @@ public sealed class CueRowDialog : Window
     private readonly Grid _grid = new();
     private readonly List<(string key, FrameworkElement label, FrameworkElement content)> _rows = new();
     private int _color;
+    private CustomSwatch? _custom;
 
     public CueRow? Result { get; private set; }
 
@@ -195,6 +196,8 @@ public sealed class CueRowDialog : Window
             _swatches.Add(sw);
             p.Children.Add(sw);
         }
+        _custom = new CustomSwatch(24, 4, () => _color, c => { _color = c; ShowColor(); }, this);
+        p.Children.Add(_custom);
         ShowColor();
         return p;
     }
@@ -206,6 +209,7 @@ public sealed class CueRowDialog : Window
             if (i - 1 == _color) _swatches[i].SetResourceReference(Border.BorderBrushProperty, "Fg");
             else _swatches[i].BorderBrush = Brushes.Transparent;
         }
+        _custom?.Show(_color, (Brush)FindResource("Fg"));
     }
 
     private void Browse()

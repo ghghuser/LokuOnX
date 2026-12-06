@@ -33,7 +33,7 @@ public sealed record PadConfig(string Name, string FilePath, PadMode Mode, doubl
         if (name.Length > MaxNameLength) name = name[..MaxNameLength];
         var db = double.IsFinite(VolumeDb) ? Math.Clamp(Math.Round(VolumeDb * 2) / 2, MinDb, MaxDb) : 0;
         var mode = Enum.IsDefined(Mode) ? Mode : PadMode.Once;
-        return new PadConfig(name, (FilePath ?? "").Trim().Trim('"'), mode, db, ((Color % ColorCount) + ColorCount) % ColorCount);
+        return new PadConfig(name, (FilePath ?? "").Trim().Trim('"'), mode, db, PadColor.IsCustom(Color) ? Color : ((Color % ColorCount) + ColorCount) % ColorCount);
     }
 
     /// <summary>dB を倍率へ。左端（<see cref="MinDb"/> 以下）はミュート。</summary>

@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
     private readonly MessageWindow _msg;
     private readonly GokkoTray _tray;
     private List<PadPlayer.Device> _devices = new();
+    private CustomSwatch? _customSwatch;
     private int _selColor;   // 枠に付ける色（0〜7）。-1＝消しゴム
     private Point _downPoint;
     private int _downId = -1;
@@ -182,6 +183,8 @@ public sealed partial class MainWindow : Window
             _swatches.Add(sw);
             pal.Children.Add(sw);
         }
+        _customSwatch = new CustomSwatch(20, 5, () => _selColor, c => { _selColor = c; ShowPalette(); }, this);
+        pal.Children.Add(_customSwatch);
         bar.Children.Add(pal);
         Grid.SetRow(bar, 1);
         root.Children.Add(bar);
@@ -234,6 +237,7 @@ public sealed partial class MainWindow : Window
             var selected = i - 1 == _selColor;
             _swatches[i].BorderBrush = selected ? (Brush)FindResource("Fg") : Brushes.Transparent;
         }
+        _customSwatch?.Show(_selColor, (Brush)FindResource("Fg"));
     }
 
     private void ChangeTheme(string mode)
@@ -326,7 +330,7 @@ public sealed partial class MainWindow : Window
 
     private void ToggleSegment(string key)
     {
-        if (_selColor < 0 || (_settings.Borders.TryGetValue(key, out var cur) && cur == _selColor)) _settings.Borders.Remove(key);
+        if (_selColor == -1 || (_settings.Borders.TryGetValue(key, out var cur) && cur == _selColor)) _settings.Borders.Remove(key);
         else _settings.Borders[key] = _selColor;
         ShowSegment(key);
         SaveSettings();

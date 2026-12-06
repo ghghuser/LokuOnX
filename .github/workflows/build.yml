@@ -53,10 +53,11 @@ jobs:
           # バージョン = 2.0.(ビルド番号÷100).(ビルド番号÷100の余り)。例: #125 → 2.0.1.25、#1000 → 2.0.10.0、#1010 → 2.0.10.10
           $n = [int]$env:GITHUB_RUN_NUMBER
           $ver = "2.0.$([math]::Floor($n / 100)).$($n % 100)"
+          $verG = "1.0.$([math]::Floor($n / 100)).$($n % 100)"   # Gokko4DJ は v1.0.x.y
           Write-Host "build #$n -> version $ver"
           dotnet publish src/LokuOnX.csproj -c Release -o publish -p:Version=$ver -p:IncludeSourceRevisionInInformationalVersion=false
           # SEアプリ（Gokko4DJ。M18）。LokuOnX.exe と同じフォルダに並べる
-          dotnet publish gokko/Gokko4DJ.csproj -c Release -o publish_gokko -p:Version=$ver -p:IncludeSourceRevisionInInformationalVersion=false
+          dotnet publish gokko/Gokko4DJ.csproj -c Release -o publish_gokko -p:Version=$verG -p:IncludeSourceRevisionInInformationalVersion=false
 
       - name: Download FFmpeg
         shell: pwsh
