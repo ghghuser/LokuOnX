@@ -39,7 +39,7 @@ public sealed partial class CueEngine
     {
         var c = new Choice { RowId = row.Id, ListName = row.ListName };
         if (row.Kind != CueKind.Random) return c;
-        c.Shuffle = new CueShuffle(_listFiles(row.ListName), _random);
+        c.Shuffle = new CueShuffle(_listFiles(row.ListName), _random, row.Sequential);
         c.File = c.Shuffle.Next();
         return c;
     }

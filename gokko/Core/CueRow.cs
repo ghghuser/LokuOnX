@@ -1,6 +1,6 @@
 namespace Gokko.Core;
 
-/// <summary>行の種類。Sound＝音声ファイル／Random＝BGMリストからランダム／Memo＝メモだけ（進行では飛ばす）。</summary>
+/// <summary>行の種類。Sound＝音声ファイル／Random＝BGMリスト（名前は旧称のまま。シャッフルか順番どおりかは CueRow.Sequential）／Memo＝メモだけ（進行では飛ばす）。</summary>
 public enum CueKind { Sound, Random, Memo }
 
 /// <summary>進行の条件。Manual＝「次へ」／Clock＝時刻／Elapsed＝経過時間／AfterPrev＝前の再生が終わったら。</summary>
@@ -30,7 +30,9 @@ public sealed record CueRow
     public int ElapsedSeconds { get; init; }
     public CueFrom From { get; init; }
     public CueOverlap Overlap { get; init; }
-    /// <summary>true＝ループ／false＝一度切りで待機。ランダムの行は true＝順不同で連続、false＝1曲だけ。</summary>
+    /// <summary>BGMリストの行の順番。false＝シャッフル（全曲を一巡してから次の巡）／true＝リストの順番どおり（最後の次は先頭）。</summary>
+    public bool Sequential { get; init; }
+    /// <summary>true＝ループ／false＝一度切りで待機。BGMリストの行は true＝続けて鳴らす、false＝1曲だけ。</summary>
     public bool Loop { get; init; }
     public double FadeIn { get; init; }
     public double FadeOut { get; init; }
@@ -99,7 +101,7 @@ public sealed class CueSheet
     }
 }
 
-/// <summary>ランダムBGM用の曲のリスト。</summary>
+/// <summary>BGMリスト（シャッフル・順番どおりで鳴らす曲の一覧）。</summary>
 public sealed class BgmList
 {
     public const int MaxFiles = 500;

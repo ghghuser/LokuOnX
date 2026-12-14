@@ -21,7 +21,7 @@ public static class CueText
     public static string Title(CueRow r) => r.Kind switch
     {
         CueKind.Sound => r.FilePath.Length > 0 ? System.IO.Path.GetFileNameWithoutExtension(r.FilePath) : Loc.Get("g.cue.nofile"),
-        CueKind.Random => Loc.Get("g.cue.random.title", r.ListName.Length > 0 ? r.ListName : Loc.Get("g.cue.nolist")),
+        CueKind.Random => Loc.Get(r.Sequential ? "g.cue.random.title.seq" : "g.cue.random.title", r.ListName.Length > 0 ? r.ListName : Loc.Get("g.cue.nolist")),
         _ => r.Memo.Length > 0 ? r.Memo : Loc.Get("g.cue.memo.empty"),
     };
 

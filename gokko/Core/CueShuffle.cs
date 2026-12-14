@@ -1,6 +1,6 @@
 namespace Gokko.Core;
 
-/// <summary>順不同の選曲。全曲を一巡してから次の巡へ。巡の境目で同じ曲が続かない。</summary>
+/// <summary>BGMリストの選曲。シャッフル＝全曲を一巡してから次の巡へ（巡の境目で同じ曲が続かない）。順番どおり＝リストの並びで、最後の次は先頭。</summary>
 public sealed class CueShuffle
 {
     private readonly string[] _files;
@@ -8,10 +8,13 @@ public sealed class CueShuffle
     private readonly Queue<string> _queue = new();
     private string? _last;
 
-    public CueShuffle(IEnumerable<string> files, Random random)
+    private readonly bool _sequential;
+
+    public CueShuffle(IEnumerable<string> files, Random random, bool sequential = false)
     {
         _files = files.ToArray();
         _random = random;
+        _sequential = sequential;
     }
 
     public int Count => _files.Length;
@@ -23,12 +26,15 @@ public sealed class CueShuffle
         if (_queue.Count == 0)
         {
             var order = (string[])_files.Clone();
-            for (var i = order.Length - 1; i > 0; i--)
+            if (!_sequential)
             {
-                var j = _random.Next(i + 1);
-                (order[i], order[j]) = (order[j], order[i]);
+                for (var i = order.Length - 1; i > 0; i--)
+                {
+                    var j = _random.Next(i + 1);
+                    (order[i], order[j]) = (order[j], order[i]);
+                }
+                if (order.Length > 1 && order[0] == _last) (order[0], order[^1]) = (order[^1], order[0]);
             }
-            if (order.Length > 1 && order[0] == _last) (order[0], order[^1]) = (order[^1], order[0]);
             foreach (var f in order) _queue.Enqueue(f);
         }
         _last = _queue.Dequeue();

@@ -24,6 +24,7 @@ public sealed class CueRowDialog : Window
     private readonly ComboBox _from = new();
     private readonly ComboBox _overlap = new();
     private readonly ComboBox _loop = new();
+    private readonly ComboBox _order = new();
     private readonly TextBox _fadeIn = new() { Width = 60 };
     private readonly TextBox _fadeOut = new() { Width = 60 };
     private readonly TextBlock _error = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
@@ -58,6 +59,7 @@ public sealed class CueRowDialog : Window
         _fadeIn.Text = initial.FadeIn.ToString("0.#", CultureInfo.InvariantCulture);
         _fadeOut.Text = initial.FadeOut.ToString("0.#", CultureInfo.InvariantCulture);
         _color = initial.Color;
+        Fill(_order, initial.Sequential ? 1 : 0, "g.cue.order.shuffle", "g.cue.order.seq");
         FillLists(initial.ListName);
         FillLoop(initial.Loop ? 1 : 0);
 
@@ -66,6 +68,7 @@ public sealed class CueRowDialog : Window
         Row("kind", "g.cue.dlg.kind", _kind);
         Row("file", "g.cue.dlg.file", WithButton(_file, "g.dlg.browse", Browse));
         Row("list", "g.cue.dlg.list", WithButton(_list, "g.cue.dlg.editlist", EditLists));
+        Row("order", "g.cue.dlg.order", _order);
         Row("trigger", "g.cue.dlg.trigger", _trigger);
         Row("clock", "g.cue.dlg.clock", _clock);
         var elapsed = new DockPanel();
@@ -119,7 +122,7 @@ public sealed class CueRowDialog : Window
         if (_list.SelectedIndex < 0 && _list.Items.Count > 0) _list.SelectedIndex = 0;
     }
 
-    /// <summary>鳴らし方の選択肢は、音声ファイルとランダムで言い方が違う。</summary>
+    /// <summary>鳴らし方の選択肢は、音声ファイルとBGMリストで言い方が違う。</summary>
     private void FillLoop(int selected)
     {
         var random = _kind.SelectedIndex == (int)CueKind.Random;
@@ -166,7 +169,7 @@ public sealed class CueRowDialog : Window
             var show = key switch
             {
                 "file" => kind == CueKind.Sound,
-                "list" => kind == CueKind.Random,
+                "list" or "order" => kind == CueKind.Random,
                 "trigger" or "loop" or "fade" => playable,
                 "clock" => playable && trigger == CueTrigger.Clock,
                 "elapsed" => playable && trigger == CueTrigger.Elapsed,
@@ -268,6 +271,7 @@ public sealed class CueRowDialog : Window
             ElapsedSeconds = elapsed,
             From = (CueFrom)Math.Max(0, _from.SelectedIndex),
             Overlap = (CueOverlap)Math.Max(0, _overlap.SelectedIndex),
+            Sequential = _order.SelectedIndex == 1,
             Loop = _loop.SelectedIndex == 1,
             FadeIn = fadeIn,
             FadeOut = fadeOut,

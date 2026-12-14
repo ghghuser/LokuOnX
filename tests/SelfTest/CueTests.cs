@@ -102,6 +102,10 @@ static class CueTests
             check(Enumerable.Range(0, 10).All(i => picked.Skip(i * 3).Take(3).Distinct().Count() == 3), "一巡で全曲");
             check(Enumerable.Range(1, 29).All(i => picked[i] != picked[i - 1]), "同じ曲が続かない");
             check(new CueShuffle(Array.Empty<string>(), new Random()).Next() == null, "空のリスト");
+            var seq = new CueShuffle(new[] { "a", "b", "c" }, new Random(3), true);
+            check(string.Concat(Enumerable.Range(0, 7).Select(_ => seq.Next())) == "abcabca", "順番どおり（最後の次は先頭）");
+            check(new CueShuffle(new[] { "x" }, new Random(1), true).Next() == "x" && new CueShuffle(Array.Empty<string>(), new Random(), true).Next() == null, "順番どおり: 1曲・空");
+            check(new CueRow().Sequential == false && new CueRow { Sequential = true }.Normalize().Sequential, "行の順番の既定はシャッフル、保たれる");
 
             var m = new PadMixer();
             m.Start(1, Clip(2000), false, 0, 1000, 500);

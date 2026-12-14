@@ -7,7 +7,7 @@ using Recorder.Core;
 
 namespace Gokko.UI;
 
-/// <summary>ランダムBGM用の曲のリストの編集。曲の追加・削除はその場で保存。</summary>
+/// <summary>BGMリスト（曲の一覧）の編集。曲の追加・外す・並べ替えはその場で保存（Ctrl+Z で取り消し）。</summary>
 public sealed class BgmListDialog : Window
 {
     private readonly CueStore _store;
@@ -25,6 +25,9 @@ public sealed class BgmListDialog : Window
     // 曲の追加・外すの取り消し（Ctrl+Z）とやり直し（Ctrl+Y）。リストの名前ごとに、直前の曲の並びを残す
     private readonly Stack<(string List, List<string> Files)> _undo = new();
     private readonly Stack<(string List, List<string> Files)> _redo = new();
+
+    private const string ReorderFormat = "Gokko4DJ.BgmReorder";
+    private Point? _dragStart;
 
     public BgmListDialog(CueStore store, string initial)
     {
@@ -57,6 +60,14 @@ public sealed class BgmListDialog : Window
         var add = MakeButton("g.bgm.add", AddFiles);
         add.Margin = new Thickness(0, 0, 8, 0);
         buttons.Children.Add(add);
+        var up = MakeButton("g.bgm.up", () => MoveSelected(-1));
+        up.ToolTip = Loc.Get("g.bgm.up.tip");
+        up.Margin = new Thickness(0, 0, 4, 0);
+        var down = MakeButton("g.bgm.down", () => MoveSelected(1));
+        down.ToolTip = Loc.Get("g.bgm.down.tip");
+        down.Margin = new Thickness(0, 0, 8, 0);
+        buttons.Children.Add(up);
+        buttons.Children.Add(down);
         buttons.Children.Add(MakeButton("g.bgm.remove", RemoveFiles));
         var close = new Button { Content = Loc.Get("g.bgm.close"), IsCancel = true, MinWidth = 80 };
         DockPanel.SetDock(close, Dock.Right);
@@ -67,10 +78,28 @@ public sealed class BgmListDialog : Window
         _names.SelectionChanged += (_, _) => { if (!_loading) LoadSelected(); };
         _files.DragOver += (_, e) =>
         {
-            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) && CurrentName.Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Effects = e.Data.GetDataPresent(ReorderFormat) ? DragDropEffects.Move
+                : e.Data.GetDataPresent(DataFormats.FileDrop) && CurrentName.Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         };
-        _files.Drop += (_, e) => { if (e.Data.GetData(DataFormats.FileDrop) is string[] f) Add(f); };
+        _files.Drop += (_, e) =>
+        {
+            if (e.Data.GetData(ReorderFormat) is string[] moved) DropReorder(moved, e.GetPosition(_files));
+            else if (e.Data.GetData(DataFormats.FileDrop) is string[] f) Add(f);
+        };
+        // リスト内のドラッグで並べ替え（×ボタンの上では始めない）
+        _files.PreviewMouseLeftButtonDown += (_, e) => _dragStart = e.OriginalSource is DependencyObject d && Up<Button>(d) == null && Up<ListBoxItem>(d) != null ? e.GetPosition(null) : null;
+        _files.PreviewMouseLeftButtonUp += (_, _) => _dragStart = null;
+        _files.PreviewMouseMove += (_, e) =>
+        {
+            if (_dragStart is not Point start || e.LeftButton != MouseButtonState.Pressed) return;
+            var now = e.GetPosition(null);
+            if (Math.Abs(now.X - start.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(now.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            _dragStart = null;
+            var paths = SelectedInOrder();
+            if (paths.Length == 0) return;
+            DragDrop.DoDragDrop(_files, new DataObject(ReorderFormat, paths), DragDropEffects.Move);
+        };
         FillNames(initial);
     }
 
@@ -207,6 +236,62 @@ public sealed class BgmListDialog : Window
         Remember();
         _list.Files.RemoveAll(selected.Contains);
         Save();
+    }
+
+    private static T? Up<T>(DependencyObject? d) where T : DependencyObject
+    {
+        while (d != null && d is not T) d = d is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D ? System.Windows.Media.VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+        return d as T;
+    }
+
+    /// <summary>選んでいる曲を、リストの並びの順で。</summary>
+    private string[] SelectedInOrder() => _files.Items.OfType<ListBoxItem>().Where(i => i.IsSelected).Select(i => (string)i.Tag).ToArray();
+
+    /// <summary>選んだ曲を1つ上／下へ（隣が選んだ曲ならまとめて動く）。端にいる曲は動かない。</summary>
+    private void MoveSelected(int delta)
+    {
+        if (CurrentName.Length == 0) return;
+        var sel = SelectedInOrder().ToHashSet();
+        if (sel.Count == 0) return;
+        var files = _list.Files.ToList();
+        var order = delta < 0 ? Enumerable.Range(0, files.Count) : Enumerable.Range(0, files.Count).Reverse();
+        var changed = false;
+        foreach (var i in order)
+        {
+            var j = i + delta;
+            if (j < 0 || j >= files.Count || !sel.Contains(files[i]) || sel.Contains(files[j])) continue;
+            (files[i], files[j]) = (files[j], files[i]);
+            changed = true;
+        }
+        if (changed) ApplyOrder(files, sel);
+    }
+
+    /// <summary>ドロップした位置（その行の上半分なら前、下半分なら後ろ。行の外なら末尾）へ、ドラッグした曲を移す。</summary>
+    private void DropReorder(string[] moved, Point pos)
+    {
+        if (CurrentName.Length == 0 || moved.Length == 0) return;
+        var set = moved.ToHashSet();
+        var files = _list.Files.ToList();
+        var at = files.Count;
+        if (Up<ListBoxItem>(_files.InputHitTest(pos) as DependencyObject) is { } item)
+        {
+            at = _files.Items.IndexOf(item);
+            if (_files.TranslatePoint(pos, item).Y > item.ActualHeight / 2) at++;
+        }
+        var before = files.Take(at).Count(set.Contains);   // 移す曲が挿入位置より前にある数だけ位置が詰まる
+        var rest = files.Where(f => !set.Contains(f)).ToList();
+        var ins = Math.Clamp(at - before, 0, rest.Count);
+        rest.InsertRange(ins, files.Where(set.Contains));
+        if (!rest.SequenceEqual(files)) ApplyOrder(rest, set);
+    }
+
+    private void ApplyOrder(List<string> files, HashSet<string> keepSelected)
+    {
+        Remember();
+        _list.Files.Clear();
+        _list.Files.AddRange(files);
+        Save();
+        foreach (var i in _files.Items.OfType<ListBoxItem>()) i.IsSelected = keepSelected.Contains((string)i.Tag);
     }
 
     /// <summary>変更の前の曲の並びを取り消し用に残す（やり直しは捨てる）。</summary>
