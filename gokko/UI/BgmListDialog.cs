@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Gokko.Core;
 using Microsoft.Win32;
 using Recorder.Core;
@@ -21,9 +22,19 @@ public sealed class BgmListDialog : Window
     /// <summary>閉じたときに選んでいたリスト（なければ空）。</summary>
     public string CurrentName => _names.SelectedItem as string ?? "";
 
+    // 曲の追加・外すの取り消し（Ctrl+Z）とやり直し（Ctrl+Y）。リストの名前ごとに、直前の曲の並びを残す
+    private readonly Stack<(string List, List<string> Files)> _undo = new();
+    private readonly Stack<(string List, List<string> Files)> _redo = new();
+
     public BgmListDialog(CueStore store, string initial)
     {
         _store = store;
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.OriginalSource is TextBox || Keyboard.Modifiers != ModifierKeys.Control) return;   // 文字の入力欄では、その欄の取り消しを優先
+            if (e.Key == Key.Z) { Undo(_undo, _redo); e.Handled = true; }
+            else if (e.Key == Key.Y) { Undo(_redo, _undo); e.Handled = true; }
+        };
         Title = Loc.Get("g.bgm.title");
         Width = 480;
         SizeToContent = SizeToContent.Height;
@@ -146,6 +157,7 @@ public sealed class BgmListDialog : Window
     private void Add(IEnumerable<string> files)
     {
         if (CurrentName.Length == 0) return;
+        Remember();
         _list.Files.AddRange(files.Where(File.Exists));
         Save();
     }
@@ -192,7 +204,27 @@ public sealed class BgmListDialog : Window
         var first = System.IO.Path.GetFileName(selected.First());
         var text = selected.Count == 1 ? Loc.Get("g.bgm.confirm.remove1", first) : Loc.Get("g.bgm.confirm.removeN", selected.Count);
         if (!GokkoConfirm.Ask(this, text)) return;
+        Remember();
         _list.Files.RemoveAll(selected.Contains);
+        Save();
+    }
+
+    /// <summary>変更の前の曲の並びを取り消し用に残す（やり直しは捨てる）。</summary>
+    private void Remember()
+    {
+        _undo.Push((CurrentName, _list.Files.ToList()));
+        _redo.Clear();
+    }
+
+    /// <summary>from の先頭の並びに戻す。いまの並びは to へ。別のリストの記録なら捨てる。</summary>
+    private void Undo(Stack<(string List, List<string> Files)> from, Stack<(string List, List<string> Files)> to)
+    {
+        if (from.Count == 0) return;
+        var (name, files) = from.Pop();
+        if (name != CurrentName) { from.Clear(); to.Clear(); return; }
+        to.Push((name, _list.Files.ToList()));
+        _list.Files.Clear();
+        _list.Files.AddRange(files);
         Save();
     }
 
