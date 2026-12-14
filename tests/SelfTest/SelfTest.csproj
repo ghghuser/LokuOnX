@@ -22,6 +22,10 @@
     <Compile Include="..\..\src\Core\OutputFxSetting.cs" Link="Core\OutputFxSetting.cs" />
     <Compile Include="..\..\src\Core\OutputFxChain.cs" Link="Core\OutputFxChain.cs" />
     <Compile Include="..\..\src\Core\IniFile.cs" Link="Core\IniFile.cs" />
+    <Compile Include="..\..\src\Core\EmptyFolders.cs" Link="Core\EmptyFolders.cs" />
+    <Compile Include="..\..\src\Core\ProfileData.cs" Link="Core\ProfileData.cs" />
+    <Compile Include="..\..\src\Core\NameTemplates.cs" Link="Core\NameTemplates.cs" />
+    <Compile Include="..\..\src\Core\FileNamer.cs" Link="Core\FileNamer.cs" />
     <Compile Include="..\..\src\Core\Loc.cs" Link="Core\Loc.cs" />
     <Compile Include="..\..\src\Core\LangBackup.cs" Link="Core\LangBackup.cs" />
     <Compile Include="..\..\src\Core\LangList.cs" Link="Core\LangList.cs" />

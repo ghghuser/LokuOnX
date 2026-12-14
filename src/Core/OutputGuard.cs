@@ -25,4 +25,11 @@ public static class OutputGuard
         }
         return false;
     }
+
+    /// <summary>
+    /// 送りを見て判定する版。この出力へ送られている入力（SendOn）だけが音の回る原因になる。
+    /// 入力1がPC内部音（🔊）でも、この出力への送りがオフなら、出力先に同じデバイスを選んで使える（入力1の音は出力へ入らないため回らない）。
+    /// </summary>
+    public static bool IsLoop(string outputId, string? defaultRenderKey, IEnumerable<(string Key, bool SendOn)> inputs)
+        => IsLoop(outputId, defaultRenderKey, inputs.Where(x => x.SendOn).Select(x => x.Key));
 }

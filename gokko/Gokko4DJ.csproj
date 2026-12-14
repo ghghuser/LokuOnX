@@ -36,6 +36,7 @@
     <Resource Include="..\assets\icon\Gokko4DJ.ico" Link="Gokko4DJ.ico" />
     <Resource Include="..\assets\icon\gokko-icon.png" Link="gokko-icon.png" />
     <EmbeddedResource Include="Lang\ja.ini" LogicalName="Lang.ja.ini" />
+    <EmbeddedResource Include="..\LICENSE" LogicalName="LICENSE.txt" />
   </ItemGroup>
 
   <ItemGroup>

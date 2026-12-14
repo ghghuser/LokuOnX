@@ -79,8 +79,8 @@ public partial class DeviceList : UserControl
     /// <summary>「既定のデバイス」を実際のデバイスに置き換える（MainWindow が設定する）。同じデバイスの重複を赤文字で知らせるのに使う。</summary>
     public Func<string, string>? Resolve { get; set; }
 
-    /// <summary>入力デバイス（Key）を選ぶと、音が回るため出力できなくなる出力の名前（なければ空）。プルダウンの黄文字と、デバイス欄の下の黄色い一行に使う。</summary>
-    public Func<string, IReadOnlyList<string>>? LoopOutputs { get; set; }
+    /// <summary>入力デバイス（行の番号、Key）を選ぶと、音が回るため出力できなくなる出力の名前（なければ空。行の番号が -1＝行が決まっていない候補。行の音が出力へ送られていなければ回らない）。プルダウンの黄文字と、デバイス欄の下の黄色い一行に使う。</summary>
+    public Func<int, string, IReadOnlyList<string>>? LoopOutputs { get; set; }
 
     /// <summary>録音に使う行（デバイスが選ばれていて有効）の、行の番号（0始まり）と表示名。上から順。</summary>
     public IReadOnlyList<(int Slot, string Name)> ActiveInputs =>
@@ -504,22 +504,34 @@ public partial class DeviceList : UserControl
     {
         // 音が回るため出力が止まる入力（黄文字）。入力ごとに調べて、全デバイスぶんを一度だけ求める
         var loopKeys = new HashSet<string>();
-        var loopMap = new Dictionary<string, IReadOnlyList<string>>();
+        var rowLoops = new Dictionary<int, IReadOnlyList<string>>();
         if (LoopOutputs != null)
         {
             foreach (var d in _devices)
             {
                 if (d.Key.Length == 0) continue;
-                IReadOnlyList<string> names;
-                try { names = LoopOutputs(d.Key); } catch (Exception) { continue; }
-                if (names.Count > 0) { loopKeys.Add(d.Key); loopMap[d.Key] = names; }
+                try { if (LoopOutputs(-1, d.Key).Count > 0) loopKeys.Add(d.Key); } catch (Exception) { }   // 候補のデバイス（送られる前提）
             }
+            // いま選んでいる行は、行の音が出力へ送られているときだけ注意する（送りがオフなら音は回らない）
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var key = _rows[i].Key;
+                if (key.Length == 0) continue;
+                try
+                {
+                    var names = LoopOutputs(i, key);
+                    if (names.Count > 0) rowLoops[i] = names;
+                }
+                catch (Exception) { }
+            }
+            foreach (var key in _rows.Select(r => r.Key).Where(k => k.Length > 0 && loopKeys.Contains(k)).Distinct().ToList())
+                if (!Enumerable.Range(0, _rows.Count).Any(i => _rows[i].Key == key && rowLoops.ContainsKey(i))) loopKeys.Remove(key);
         }
         var lines = new List<string>();
         for (int i = 0; i < _rows.Count; i++)
         {
             var r = _rows[i];
-            if (r.Key.Length == 0 || r.Use.IsChecked != true || !loopMap.TryGetValue(r.Key, out var outs)) continue;
+            if (r.Key.Length == 0 || r.Use.IsChecked != true || !rowLoops.TryGetValue(i, out var outs)) continue;
             lines.Add(Loc.Get("devlist.loopWarn", OutputConfig.InputLabel(_names, i), string.Join("」「", outs)));
         }
         CautionText.Text = string.Join("\n", lines);

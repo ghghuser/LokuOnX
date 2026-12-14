@@ -24,8 +24,8 @@ public interface IOutputHost
     /// <summary>入力の名前を変える（メイン画面の入力欄にも反映される。空＝既定の「入力N」）。</summary>
     void RenameInput(int slot, string name);
 
-    /// <summary>この出力先は、いま選んでいる入力の「🔊 ○○」（PC内部音）と同じデバイスか（音が回るので使えない）。</summary>
-    bool IsLoopOutput(string id);
+    /// <summary>出力カード index の出力先 id は、この出力へ送っている入力の「🔊 ○○」（PC内部音）と同じデバイスか（音が回るので使えない）。入力への送りがオフなら回らないので使える。</summary>
+    bool IsLoopOutput(int index, string id);
 
     /// <summary>出力先の「実際のデバイスID」（「既定の出力デバイス」は、いまの既定のデバイスのIDに置き換える）。同じデバイスを複数の出力で使っていないかの判定用。</summary>
     string RealOutputId(string id);
@@ -346,9 +346,9 @@ public sealed class OutputCard : Border
     /// <summary>プルダウンのうち、いまの入力と組み合わせると音が回る出力先を赤文字にする（選ぶこと自体はできる）。</summary>
     private void UpdateLoopWarnings()
     {
-        _loopWarn = _host.IsLoopOutput(Cfg.DeviceId);
+        _loopWarn = _host.IsLoopOutput(_index, Cfg.DeviceId);
         if (_device.ItemsSource is not IEnumerable<OutputDeviceInfo> items) return;
-        var red = items.Where(d => d.Id.Length > 0 && _host.IsLoopOutput(d.Id)).Select(d => d.Id).ToHashSet();
+        var red = items.Where(d => d.Id.Length > 0 && _host.IsLoopOutput(_index, d.Id)).Select(d => d.Id).ToHashSet();
         // ほかの出力カードが使っているデバイス（黄色の注意。選ぶことはできる。「既定」と実際のデバイスも同じ扱い）
         var others = _host.Configs.Where((_, i) => i != _index).Select(c => c.DeviceId).Where(id => id.Length > 0)
             .Select(_host.RealOutputId).ToHashSet();

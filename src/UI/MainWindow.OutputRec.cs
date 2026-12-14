@@ -70,7 +70,7 @@ public partial class MainWindow
     {
         if (index < 0 || index >= _outCfgs.Count) return false;
         var id = _outCfgs[index].DeviceId;
-        if (id.Length == 0 || ((IOutputHost)this).IsLoopOutput(id)) return false;
+        if (id.Length == 0 || ((IOutputHost)this).IsLoopOutput(index, id)) return false;
         var real = ((IOutputHost)this).RealOutputId(id);
         for (int i = 0; i < _outCfgs.Count; i++)
             if (i != index && _outCfgs[i].DeviceId.Length > 0 && ((IOutputHost)this).RealOutputId(_outCfgs[i].DeviceId) == real) return true;

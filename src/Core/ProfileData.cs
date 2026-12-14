@@ -41,6 +41,12 @@ public sealed class ProfileOutput
 /// </summary>
 public sealed class ProfileData
 {
+    /// <summary>プロファイル JSON の形式の版。項目を足す／意味を変えるときに上げる。ファイルに書き出すときは必ずこの値になる。</summary>
+    public const int CurrentVersion = 1;
+
+    /// <summary>読み込んだ JSON の版。0＝Version の項目が無い旧プロファイル（これまでどおり、項目の有無で補う）。</summary>
+    public int Version { get; set; }
+
     public string Name { get; set; } = "";
     public string Format { get; set; } = "flac";
     public int Bitrate { get; set; } = 192;
@@ -80,10 +86,10 @@ public static class ProfileJson
     };
 
     /// <summary>ini に1行で入れる用。</summary>
-    public static string ToLine(ProfileData p) => JsonSerializer.Serialize(p, Compact);
+    public static string ToLine(ProfileData p) { p.Version = ProfileData.CurrentVersion; return JsonSerializer.Serialize(p, Compact); }
 
     /// <summary>ファイルへ書き出す用（読みやすい形）。</summary>
-    public static string ToFile(ProfileData p) => JsonSerializer.Serialize(p, Pretty);
+    public static string ToFile(ProfileData p) { p.Version = ProfileData.CurrentVersion; return JsonSerializer.Serialize(p, Pretty); }
 
     /// <summary>JSON（1件、または複数件の配列）を読む。失敗したら null と理由。</summary>
     public static List<ProfileData>? Parse(string json, out string? error)

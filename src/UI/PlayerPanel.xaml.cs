@@ -164,7 +164,7 @@ public partial class PlayerPanel : UserControl
     {
         if (_player == null || !Playing) return;
         var pos = Math.Min(_player.Position, Length > 0 ? Length : double.MaxValue);
-        if (_dragging) return;
+        if (_dragging || _seekDelay.IsEnabled) return;   // つまみの操作中・クリック直後（移動の反映待ち）は、再生位置で上書きしない
         _pos = pos;
         SetSlider(pos);
     }

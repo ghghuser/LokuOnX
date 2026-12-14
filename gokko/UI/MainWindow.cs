@@ -130,7 +130,7 @@ public sealed partial class MainWindow : Window
         // 1段目: 出力先・全体の音量・全停止・設定
         var top = new DockPanel { Margin = new Thickness(12, 10, 12, 4), LastChildFill = false };
         var settings = new Button { Content = "⚙", ToolTip = Loc.Get("g.settings.tip"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 0, 0, 0) };
-        settings.Click += (_, _) => new AboutWindow(_settings.Theme, ChangeTheme) { Owner = this }.ShowDialog();
+        settings.Click += (_, _) => new SettingsWindow(_settings.Theme, ChangeTheme) { Owner = this }.ShowDialog();
         DockPanel.SetDock(settings, Dock.Right);
         top.Children.Add(settings);
         var stop = new Button { Content = Loc.Get("g.stopall"), ToolTip = Loc.Get("g.stopall.tip"), Margin = new Thickness(12, 0, 0, 0) };
@@ -311,9 +311,8 @@ public sealed partial class MainWindow : Window
         var seg = new Border { Background = Brushes.Transparent, Child = inner, ToolTip = Loc.Get("g.border.tip") };
         Grid.SetRow(seg, gridRow);
         Grid.SetColumn(seg, gridCol);
-        seg.MouseLeftButtonDown += (_, e) =>
+        seg.MouseRightButtonDown += (_, e) =>
         {
-            if (e.ClickCount != 2) return;
             ToggleSegment(key);
             e.Handled = true;
         };

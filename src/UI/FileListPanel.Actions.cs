@@ -116,7 +116,9 @@ public partial class FileListPanel
         Releasing?.Invoke(paths);
         var failed = await Task.Run(() => RecycleBin.Send(paths), CancellationToken.None);   // 削除は、一覧の読み直しで止めない
         if (failed.Count > 0) ShowError((Loc.Get("filelistpanel.actions.s09") + " ") + string.Join(" / ", failed));
-        _settings.RemoveFromHistory(paths.Where(p => !File.Exists(p)));
+        var gone = paths.Where(p => !File.Exists(p)).ToList();
+        _settings.RemoveFromHistory(gone);
+        EmptyFolders.Cleanup(_settings.Folder, gone);   // 保存先の中（日付フォルダなど）が空になったら、そのフォルダも消す
         Refresh();
     }
 

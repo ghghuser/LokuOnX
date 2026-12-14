@@ -100,6 +100,12 @@
                         </Border>
 
                         <ui:HotkeyPanel x:Name="Hotkeys"/>
+
+                        <!-- 一番下: アプリのあるフォルダ（settings.ini・Profiles・Lang・ログがある場所） -->
+                        <TextBlock Text="{ui:T settings.section.folder}" Style="{StaticResource SectionTitle}"/>
+                        <Border Style="{StaticResource SectionBody}">
+                            <Button x:Name="FolderButton" Content="{ui:T about.folder}" HorizontalAlignment="Left" Click="OpenFolder_Click"/>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -121,12 +127,9 @@
                         <TextBlock TextAlignment="Center" Margin="0,0,0,14">
                             <Hyperlink x:Name="GitHubLink" NavigateUri="https://github.com/ghghuser/LokuOnX" RequestNavigate="Link_Navigate"><Run Text="{ui:T about.github}"/></Hyperlink>
                         </TextBlock>
-                        <TextBlock TextAlignment="Center" Margin="0,0,0,14">
-                            <Hyperlink x:Name="FolderLink" Click="OpenFolder_Click"><Run Text="{ui:T about.folder}"/></Hyperlink>
-                        </TextBlock>
                         <TextBlock TextAlignment="Center" TextWrapping="Wrap" MaxWidth="420" FontSize="12" Opacity="0.75" Margin="0,0,0,4" Text="{ui:T about.license}"/>
                         <TextBlock TextAlignment="Center" FontSize="12">
-                            <Hyperlink NavigateUri="https://github.com/ghghuser/LokuOnX/blob/main/LICENSE" RequestNavigate="Link_Navigate"><Run Text="{ui:T about.licenselink}"/></Hyperlink>
+                            <Hyperlink Click="License_Click"><Run Text="{ui:T about.licenselink}"/></Hyperlink>
                         </TextBlock>
                     </StackPanel>
                 </Grid>

@@ -214,12 +214,14 @@ public partial class SettingsWindow : Window
         _trayChanged();
     }
 
-    /// <summary>settings.ini・Profiles・エラーの記録（lokuonx-crash.log）がある、exe と同じフォルダを開く。</summary>
+    /// <summary>アプリ（exe）のあるフォルダを開く。settings.ini・Profiles・Lang・エラーの記録（lokuonx-crash.log）もここ。</summary>
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo(AppPaths.ExplorerExe, $"\"{AppPaths.Dir}\"") { UseShellExecute = true }); }
         catch (Exception) { }
     }
+
+    private void License_Click(object sender, RoutedEventArgs e) => new LicenseWindow(this).ShowDialog();
 
     private void Link_Navigate(object sender, RequestNavigateEventArgs e)
     {

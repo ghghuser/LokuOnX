@@ -108,7 +108,7 @@ public sealed class BgmListDialog : Window
     private void ShowFiles()
     {
         _files.Items.Clear();
-        foreach (var f in _list.Files) _files.Items.Add(new ListBoxItem { Content = System.IO.Path.GetFileName(f), ToolTip = f, Tag = f });
+        foreach (var f in _list.Files) _files.Items.Add(MakeItem(f));
         _count.Text = CurrentName.Length > 0 ? Loc.Get("g.bgm.count", _list.Files.Count) : Loc.Get("g.bgm.none");
     }
 
@@ -150,10 +150,48 @@ public sealed class BgmListDialog : Window
         Save();
     }
 
-    private void RemoveFiles()
+    /// <summary>1曲の行: 曲名＋右端の×。右クリックで「選んだ曲を外す／すべて選ぶ」。</summary>
+    private ListBoxItem MakeItem(string file)
     {
-        var selected = _files.SelectedItems.OfType<ListBoxItem>().Select(i => (string)i.Tag).ToHashSet();
+        var item = new ListBoxItem { ToolTip = file, Tag = file, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var x = new Button { Content = "×", Padding = new Thickness(7, 0, 7, 0), Margin = new Thickness(8, 0, 0, 0), ToolTip = Loc.Get("g.bgm.item.remove.tip"), Focusable = false };
+        x.Click += (_, e) =>
+        {
+            e.Handled = true;
+            // 選択中の行の×なら、選択中の曲をまとめて外す。選択外の行の×ならその1曲だけ
+            var targets = item.IsSelected && _files.SelectedItems.Count > 1
+                ? _files.SelectedItems.OfType<ListBoxItem>().Select(i => (string)i.Tag).ToHashSet()
+                : new HashSet<string> { file };
+            Remove(targets);
+        };
+        var row = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(x, Dock.Right);
+        row.Children.Add(x);
+        row.Children.Add(new TextBlock { Text = System.IO.Path.GetFileName(file), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        item.Content = row;
+
+        var menu = new ContextMenu();
+        var remove = new MenuItem { Header = Loc.Get("g.bgm.menu.remove") };
+        remove.Click += (_, _) => RemoveFiles();
+        var all = new MenuItem { Header = Loc.Get("g.bgm.menu.all") };
+        all.Click += (_, _) => _files.SelectAll();
+        menu.Items.Add(remove);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(all);
+        item.ContextMenu = menu;
+        // 選択の外を右クリックしたときは、その行だけを選ぶ（選択中の行ならそのまま）
+        item.PreviewMouseRightButtonDown += (_, _) => { if (!item.IsSelected) { _files.SelectedItems.Clear(); item.IsSelected = true; } };
+        return item;
+    }
+
+    private void RemoveFiles() => Remove(_files.SelectedItems.OfType<ListBoxItem>().Select(i => (string)i.Tag).ToHashSet());
+
+    private void Remove(HashSet<string> selected)
+    {
         if (selected.Count == 0) return;
+        var first = System.IO.Path.GetFileName(selected.First());
+        var text = selected.Count == 1 ? Loc.Get("g.bgm.confirm.remove1", first) : Loc.Get("g.bgm.confirm.removeN", selected.Count);
+        if (!GokkoConfirm.Ask(this, text)) return;
         _list.Files.RemoveAll(selected.Contains);
         Save();
     }

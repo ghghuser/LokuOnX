@@ -25,6 +25,9 @@ static class EngineTests
             check(!OutputGuard.IsLoop("OTHER", null, new[] { "render:SPK" }), "別のデバイスなら出力できる");
             check(OutputGuard.IsLoop("default", "render:SPK", new[] { "render:SPK" }), "「既定の出力」は、実際のデバイスに置き換えて判定する");
             check(!OutputGuard.IsLoop("default", null, new[] { "render:SPK" }), "既定が分からないときは判定しない");
+            check(OutputGuard.IsLoop("SPK", null, new[] { ("render:SPK", true), ("capture:MIC", true) }), "送りがオンの🔊入力があれば、同じデバイスは出力先にできない");
+            check(!OutputGuard.IsLoop("SPK", null, new[] { ("render:SPK", false), ("capture:MIC", true) }), "🔊入力でも、この出力への送りがオフなら、同じデバイスを出力先にできる");
+            check(!OutputGuard.IsLoop("SPK", null, new[] { ("capture:MIC", true) }), "マイクだけを送るなら、同じデバイスのスピーカーへ出せる");
         }
 
         section("出力エンジン");

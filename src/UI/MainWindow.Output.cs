@@ -137,9 +137,12 @@ public partial class MainWindow : IOutputHost
     void IOutputHost.Update(int index, OutputConfig config)
     {
         if (index < 0 || index >= _outCfgs.Count) return;
-        bool destChanged = _outCfgs[index].DeviceId != config.DeviceId;
+        var before = _outCfgs[index];
+        bool destChanged = before.DeviceId != config.DeviceId;
+        // 送りのオン／切り離しが変わると、音が回る組み合わせも変わる（入力の黄色い注意を付け直す）
+        bool sendsChanged = !Enumerable.Range(0, OutputConfig.InputSlots).All(s => before.SendAt(s).On == config.SendAt(s).On && before.SendAt(s).Free == config.SendAt(s).Free);
         _outCfgs[index] = config.Normalize(index);
-        if (destChanged) Devices.RefreshWarnings();
+        if (destChanged || sendsChanged) Devices.RefreshWarnings();
         ApplyOutput(index);
         _outSaveTimer.Stop();
         _outSaveTimer.Start();
@@ -196,18 +199,25 @@ public partial class MainWindow : IOutputHost
 
     void IOutputHost.RenameInput(int slot, string name) => Devices.SetInputName(slot, name);
 
-    /// <summary>この出力先が、いま選んでいる入力の「🔊 ○○」（PC内部音）と同じデバイスか（音が回るので出力できない組み合わせ）。</summary>
-    bool IOutputHost.IsLoopOutput(string id)
+    /// <summary>
+    /// 出力カード index の出力先 id が、この出力へ送っている入力の「🔊 ○○」（PC内部音）と同じデバイスか（音が回るので出力できない組み合わせ）。
+    /// 入力がPC内部音でも、この出力への送りがオフ（または使われていない）なら回らないので、出力できる。
+    /// </summary>
+    bool IOutputHost.IsLoopOutput(int index, string id)
     {
-        if (id.Length == 0) return false;
+        if (id.Length == 0 || index < 0 || index >= _outCfgs.Count) return false;
         string? defaultRender;
         try { defaultRender = _provider.DefaultRenderKey(); }
         catch (Exception) { defaultRender = null; }
-        return OutputGuard.IsLoop(id, defaultRender, Devices.Inputs.Select(i => RealInputKey(i.Key)));
+        var cfg = _outCfgs[index];
+        return OutputGuard.IsLoop(id, defaultRender, OutputInputs(index).Select(x => (RealInputKey(x.Setting.Key), cfg.SendAt(x.Slot).On)));
     }
 
-    /// <summary>この入力（Key）を使うと、音が回るため出力できなくなる出力カードの名前（出力先が未選択のカードは対象外）。</summary>
-    private IReadOnlyList<string> LoopOutputNames(string inputKey)
+    /// <summary>
+    /// この入力（Key）を使うと、音が回るため出力できなくなる出力カードの名前（出力先が未選択のカードは対象外）。
+    /// slot＝入力の行の番号。0以上なら、その行の音がカードへ送られているときだけ数える。-1＝行が決まっていない候補のデバイス（送られる前提で調べる）。
+    /// </summary>
+    private IReadOnlyList<string> LoopOutputNames(int slot, string inputKey)
     {
         var real = RealInputKey(inputKey);
         if (!real.StartsWith("render:", StringComparison.Ordinal)) return Array.Empty<string>();
@@ -215,8 +225,13 @@ public partial class MainWindow : IOutputHost
         try { defaultRender = _provider.DefaultRenderKey(); }
         catch (Exception) { defaultRender = null; }
         var list = new List<string>();
-        foreach (var c in _outCfgs)
-            if (c.DeviceId.Length > 0 && OutputGuard.IsLoop(c.DeviceId, defaultRender, new[] { real })) list.Add(c.Name);
+        for (int i = 0; i < _outCfgs.Count; i++)
+        {
+            var c = _outCfgs[i];
+            if (c.DeviceId.Length == 0 || !OutputGuard.IsLoop(c.DeviceId, defaultRender, new[] { real })) continue;
+            if (slot >= 0 && !(c.SendAt(slot).On && OutputInputs(i).Any(x => x.Slot == slot))) continue;   // この行の音がこの出力へ送られていなければ回らない
+            list.Add(c.Name);
+        }
         return list;
     }
 

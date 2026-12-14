@@ -161,6 +161,17 @@ public sealed class OutputEngine : IDisposable
         }
     }
 
+    /// <summary>音が回るかの判定に使う入力（Key を実際のデバイスに置き換えたもの）と、この出力への送りがオンか。</summary>
+    private IEnumerable<(string Key, bool SendOn)> SendInputs(IReadOnlyList<InputSetting> inputs)
+    {
+        var sends = _sends;
+        for (int i = 0; i < inputs.Count; i++)
+        {
+            if (inputs[i].Key.Length == 0) continue;
+            yield return (RealKey(inputs[i].Key), i >= sends.Count || sends[i].On);
+        }
+    }
+
     private void ReconcileCore()
     {
         var inputs = _inputs;
@@ -172,7 +183,7 @@ public sealed class OutputEngine : IDisposable
         {
             if (id.Length == 0) problem = Loc.Get("outputengine.s03");
             else if (keys.Count == 0) problem = Loc.Get("outputengine.s04");
-            else if (OutputGuard.IsLoop(id, SafeDefaultRenderKey(), keys.Select(RealKey)))
+            else if (OutputGuard.IsLoop(id, SafeDefaultRenderKey(), SendInputs(inputs)))   // この出力へ送っている入力だけで判定（送りオフの入力は回らない）
                 problem = OutputGuard.LoopMessage;
         }
         if (!_on || problem != null)
