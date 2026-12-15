@@ -13,6 +13,8 @@ public sealed partial class CuePanel
     private readonly TextBlock _emptyText = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.6, Margin = new Thickness(8, 24, 8, 0), TextAlignment = TextAlignment.Center };
     private readonly List<CueRowView> _views = new();
     private string? _selectedId;
+    private ScrollViewer? _scroll;
+    private ReorderDrag? _drag;
 
     private UIElement BuildList()
     {
@@ -21,15 +23,21 @@ public sealed partial class CuePanel
         content.Children.Add(_emptyText);
         content.Children.Add(_list);
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content, AllowDrop = true, Background = System.Windows.Media.Brushes.Transparent, Margin = new Thickness(0, 8, 0, 8) };
+        _scroll = scroll;
+        // 行のドラッグで並べ替え（持ち上げた行が薄くなり、入る場所に線が出る）
+        _drag = new ReorderDrag(_list, "Gokko4DJ.CueReorder", () => _views.Cast<FrameworkElement>().ToList(), () => _scroll);
         scroll.DragOver += (_, e) =>
         {
+            if (_drag.Over(e)) return;
             e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         };
+        scroll.DragLeave += (_, _) => _drag.Hide();
         scroll.Drop += (_, e) =>
         {
             e.Handled = true;
-            if (e.Data.GetData(DataFormats.FileDrop) is string[] files) AddFiles(files);
+            if (_drag.TryDrop(e, out var id, out var at)) { if (id is string rowId) MoveRowTo(rowId, at); }
+            else if (e.Data.GetData(DataFormats.FileDrop) is string[] files) AddFiles(files);
         };
         return scroll;
     }
@@ -77,6 +85,7 @@ public sealed partial class CuePanel
             v.ContextMenu = menu;
             v.ContextMenuOpening += (_, _) => Select(v.RowId);
             v.SetSelected(v.RowId == _selectedId);
+            _drag?.Arm(v, () => _sheet.Find(v.RowId) is { } r ? new ReorderDrag.Pick(r.Id, CueText.Title(r), new FrameworkElement[] { v }) : null);
             _views.Add(v);
             _list.Children.Add(v);
         }
@@ -180,6 +189,21 @@ public sealed partial class CuePanel
         var j = i + delta;
         if (i < 0 || j < 0 || j >= _sheet.Rows.Count) return;
         (_sheet.Rows[i], _sheet.Rows[j]) = (_sheet.Rows[j], _sheet.Rows[i]);
+        Changed();
+    }
+
+    /// <summary>ドラッグした行を at（いまの並びでの、その行の前。末尾なら行数）へ移す。</summary>
+    private void MoveRowTo(string id, int at)
+    {
+        var from = _sheet.IndexOf(id);
+        if (from < 0) return;
+        if (at > from) at--;   // 自分より後ろへ入れるときは、自分が抜けるぶん詰める
+        at = Math.Clamp(at, 0, _sheet.Rows.Count - 1);
+        if (at == from) { Select(id); return; }
+        var row = _sheet.Rows[from];
+        _sheet.Rows.RemoveAt(from);
+        _sheet.Rows.Insert(at, row);
+        _selectedId = id;
         Changed();
     }
 

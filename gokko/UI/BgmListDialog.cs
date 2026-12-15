@@ -26,12 +26,13 @@ public sealed class BgmListDialog : Window
     private readonly Stack<(string List, List<string> Files)> _undo = new();
     private readonly Stack<(string List, List<string> Files)> _redo = new();
 
-    private const string ReorderFormat = "Gokko4DJ.BgmReorder";
-    private Point? _dragStart;
+    private readonly ReorderDrag _drag;
+    private string[]? _keepSel;   // 複数選択の行を押した直後の選択（ドラッグに使う。動かさずに離したらその1行だけの選択にする）
 
     public BgmListDialog(CueStore store, string initial)
     {
         _store = store;
+        _drag = new ReorderDrag(_files, "Gokko4DJ.BgmReorder", () => _files.Items.OfType<ListBoxItem>().ToList(), () => FindScroll(_files));
         PreviewKeyDown += (_, e) =>
         {
             if (e.OriginalSource is TextBox || Keyboard.Modifiers != ModifierKeys.Control) return;   // 文字の入力欄では、その欄の取り消しを優先
@@ -78,27 +79,15 @@ public sealed class BgmListDialog : Window
         _names.SelectionChanged += (_, _) => { if (!_loading) LoadSelected(); };
         _files.DragOver += (_, e) =>
         {
-            e.Effects = e.Data.GetDataPresent(ReorderFormat) ? DragDropEffects.Move
-                : e.Data.GetDataPresent(DataFormats.FileDrop) && CurrentName.Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
+            if (_drag.Over(e)) return;
+            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) && CurrentName.Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         };
+        _files.DragLeave += (_, _) => _drag.Hide();
         _files.Drop += (_, e) =>
         {
-            if (e.Data.GetData(ReorderFormat) is string[] moved) DropReorder(moved, e.GetPosition(_files));
+            if (_drag.TryDrop(e, out var moved, out var at)) { if (moved is string[] paths) MoveTo(paths, at); }
             else if (e.Data.GetData(DataFormats.FileDrop) is string[] f) Add(f);
-        };
-        // リスト内のドラッグで並べ替え（×ボタンの上では始めない）
-        _files.PreviewMouseLeftButtonDown += (_, e) => _dragStart = e.OriginalSource is DependencyObject d && Up<Button>(d) == null && Up<ListBoxItem>(d) != null ? e.GetPosition(null) : null;
-        _files.PreviewMouseLeftButtonUp += (_, _) => _dragStart = null;
-        _files.PreviewMouseMove += (_, e) =>
-        {
-            if (_dragStart is not Point start || e.LeftButton != MouseButtonState.Pressed) return;
-            var now = e.GetPosition(null);
-            if (Math.Abs(now.X - start.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(now.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-            _dragStart = null;
-            var paths = SelectedInOrder();
-            if (paths.Length == 0) return;
-            DragDrop.DoDragDrop(_files, new DataObject(ReorderFormat, paths), DragDropEffects.Move);
         };
         FillNames(initial);
     }
@@ -211,6 +200,31 @@ public sealed class BgmListDialog : Window
         row.Children.Add(new TextBlock { Text = System.IO.Path.GetFileName(file), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
         item.Content = row;
 
+        // ドラッグで並べ替え。複数選択の行を押したときは、選択を保ったまま（まとめて動かす）。動かさずに離したらその1行だけを選ぶ
+        item.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (!item.IsSelected || _files.SelectedItems.Count < 2 || Keyboard.Modifiers != ModifierKeys.None || (e.OriginalSource is DependencyObject d && Up<Button>(d) != null)) { _keepSel = null; return; }
+            _keepSel = SelectedInOrder();
+            _files.Focus();
+            e.Handled = true;
+        };
+        item.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) =>
+        {
+            if (_keepSel == null) return;
+            _keepSel = null;
+            foreach (var i in _files.Items.OfType<ListBoxItem>()) i.IsSelected = i == item;
+        }), true);
+        _drag.Arm(item, () =>
+        {
+            var paths = _keepSel ?? SelectedInOrder();
+            _keepSel = null;
+            if (paths.Length == 0) return null;
+            var set = paths.ToHashSet();
+            var name = System.IO.Path.GetFileName(paths[0]);
+            return new ReorderDrag.Pick(paths, paths.Length == 1 ? name : Loc.Get("g.drag.many", name, paths.Length - 1),
+                _files.Items.OfType<ListBoxItem>().Where(i => set.Contains((string)i.Tag)).Cast<FrameworkElement>().ToList());
+        });
+
         var menu = new ContextMenu();
         var remove = new MenuItem { Header = Loc.Get("g.bgm.menu.remove") };
         remove.Click += (_, _) => RemoveFiles();
@@ -266,23 +280,27 @@ public sealed class BgmListDialog : Window
         if (changed) ApplyOrder(files, sel);
     }
 
-    /// <summary>ドロップした位置（その行の上半分なら前、下半分なら後ろ。行の外なら末尾）へ、ドラッグした曲を移す。</summary>
-    private void DropReorder(string[] moved, Point pos)
+    /// <summary>ドラッグした曲を at（いまの並びでの、その曲の前。末尾なら曲数）へ移す。</summary>
+    private void MoveTo(string[] moved, int at)
     {
         if (CurrentName.Length == 0 || moved.Length == 0) return;
         var set = moved.ToHashSet();
         var files = _list.Files.ToList();
-        var at = files.Count;
-        if (Up<ListBoxItem>(_files.InputHitTest(pos) as DependencyObject) is { } item)
-        {
-            at = _files.Items.IndexOf(item);
-            if (_files.TranslatePoint(pos, item).Y > item.ActualHeight / 2) at++;
-        }
         var before = files.Take(at).Count(set.Contains);   // 移す曲が挿入位置より前にある数だけ位置が詰まる
         var rest = files.Where(f => !set.Contains(f)).ToList();
-        var ins = Math.Clamp(at - before, 0, rest.Count);
-        rest.InsertRange(ins, files.Where(set.Contains));
+        rest.InsertRange(Math.Clamp(at - before, 0, rest.Count), files.Where(set.Contains));
         if (!rest.SequenceEqual(files)) ApplyOrder(rest, set);
+    }
+
+    private static ScrollViewer? FindScroll(DependencyObject d)
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(d); i++)
+        {
+            var c = System.Windows.Media.VisualTreeHelper.GetChild(d, i);
+            if (c is ScrollViewer sv) return sv;
+            if (FindScroll(c) is { } r) return r;
+        }
+        return null;
     }
 
     private void ApplyOrder(List<string> files, HashSet<string> keepSelected)
