@@ -56,7 +56,7 @@ static class GokkoTests
                 var s = new GokkoSettings(path);
                 s.OutputDeviceId = "dev-1";
                 s.MasterDb = -4.5;
-                s.Cols = 6; s.Rows = 3; s.Theme = "dark"; s.Borders[GokkoSettings.BorderKey(true, 1, 2)] = 3; s.Borders[GokkoSettings.BorderKey(false, 0, 0)] = 7;
+                s.Cols = 6; s.Rows = 3; s.Theme = "dark"; s.Tab = 1; s.Borders[GokkoSettings.BorderKey(true, 1, 2)] = 3; s.Borders[GokkoSettings.BorderKey(false, 0, 0)] = 7;
                 s.Launcher = new List<string> { "C:\\a\\b.exe" };
                 s.Bank[PadBank.Id(1, 5)] = new PadConfig("Boom", "C:\\se\\boom.wav", PadMode.Loop, -6, 3);
                 s.Bank[0] = new PadConfig("", "C:\\se\\hold.mp3", PadMode.Hold, 2.5, 7);
@@ -65,6 +65,7 @@ static class GokkoTests
                 var p = r.Bank[PadBank.Id(1, 5)];
                 check(r.OutputDeviceId == "dev-1" && r.MasterDb == -4.5, "出力・全体の音量を読み戻せる");
                 check(r.Cols == 6 && r.Rows == 3 && r.Theme == "dark", "タイルの数・画面の色を読み戻せる");
+                check(r.Tab == 1 && new GokkoSettings(Path.Combine(Path.GetTempPath(), "gokko-none-" + Guid.NewGuid().ToString("N") + ".ini")).Tab == 0, "開いていたタブを記憶（初めてはキューシート）");
                 check(r.Borders.Count == 2 && r.Borders[GokkoSettings.BorderKey(true, 1, 2)] == 3 && r.Borders[GokkoSettings.BorderKey(false, 0, 0)] == 7, "枠の色を読み戻せる");
                 check(new GokkoSettings(path + ".none").Cols == 4 && new GokkoSettings(path + ".none").Rows == 4, "初期のタイルは4×4");
                 check(r.Launcher.Count == 1 && r.Launcher[0] == "C:\\a\\b.exe", "ランチャーの登録を読み戻せる");

@@ -21,6 +21,7 @@ public sealed class GokkoSettings
         Rows = ReadSize("Rows");
         Theme = _ini.Get(Section, "Theme", "auto");
         if (Theme != "light" && Theme != "dark") Theme = "auto";
+        Tab = int.TryParse(_ini.Get(Section, "Tab", "0"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var tab) ? Math.Clamp(tab, 0, 1) : 0;
         for (var r = 0; r < PadBank.Side; r++)
             for (var c = 0; c < PadBank.Side; c++)
                 foreach (var k in new[] { BorderKey(true, r, c), BorderKey(false, r, c) })
@@ -54,6 +55,8 @@ public sealed class GokkoSettings
     public int Rows { get; set; }
     /// <summary>画面の色: auto／light／dark。</summary>
     public string Theme { get; set; }
+    /// <summary>右側で最後に開いていたタブ。0＝キューシート（既定）／1＝LokuOnX。</summary>
+    public int Tab { get; set; }
     /// <summary>色を付けた枠（キー → 色の番号）。</summary>
     public Dictionary<string, int> Borders { get; } = new();
     public List<string> Launcher { get; set; }
@@ -69,6 +72,7 @@ public sealed class GokkoSettings
         _ini.Set(Section, "Cols", Cols.ToString(CultureInfo.InvariantCulture));
         _ini.Set(Section, "Rows", Rows.ToString(CultureInfo.InvariantCulture));
         _ini.Set(Section, "Theme", Theme);
+        _ini.Set(Section, "Tab", Tab.ToString(CultureInfo.InvariantCulture));
         _ini.Remove(Section, "Page");
         for (var r = 0; r < PadBank.Side; r++)
             for (var c = 0; c < PadBank.Side; c++)

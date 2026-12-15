@@ -198,7 +198,13 @@ public sealed partial class MainWindow : Window
         var tabs = new TabControl { Margin = new Thickness(14, 0, 0, 0), Padding = new Thickness(0) };
         tabs.Items.Add(BuildCueTab());
         tabs.Items.Add(new TabItem { Header = Loc.Get("g.tab.loku"), Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _loku } });
-        tabs.SelectedIndex = 1;   // 起動したときに開くのは、これまでどおり LokuOnX のタブ
+        tabs.SelectedIndex = _settings.Tab;   // 前回開いていたタブ（初めてはキューシート）
+        tabs.SelectionChanged += (_, e) =>
+        {
+            if (e.OriginalSource != tabs || _settings.Tab == tabs.SelectedIndex) return;   // 中のプルダウンの選択変更は対象外
+            _settings.Tab = tabs.SelectedIndex;
+            SaveSettings();
+        };
         Grid.SetColumn(tabs, 1);
         middle.Children.Add(tabs);
         Grid.SetRow(middle, 2);
