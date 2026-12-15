@@ -24,6 +24,7 @@ public sealed class OutputEngine : IDisposable
     private volatile IReadOnlyList<OutSend> _sends = Array.Empty<OutSend>();
     private volatile string?[] _runKeys = new string?[Lanes];   // 運転中の入力（複製先の枠ごと。空き枠は null）
     private double _volumeDb;
+    private double _volumeRDb;   // 右（バランス・左右それぞれのとき。一括なら _volumeDb と同じ）
     private volatile OutputFxSetting _fx = new();
     private volatile string _state = Loc.Get("outputengine.s01");
     private volatile string _error = "";
@@ -66,10 +67,17 @@ public sealed class OutputEngine : IDisposable
         get => _volumeDb;
         set
         {
-            _volumeDb = value;
-            var r = _renderer;
-            if (r != null) r.Bus.MasterGain = GainMath.DbToLinear(value);
+            SetVolume(new ChGain(value, value));
         }
+    }
+
+    /// <summary>この出力の全体音量を左右別に決める（バランス・左右それぞれ）。動作中でも変えられる。</summary>
+    public void SetVolume(ChGain db)
+    {
+        _volumeDb = db.L;
+        _volumeRDb = db.R;
+        var r = _renderer;
+        if (r != null) r.Bus.SetMaster(GainMath.DbToLinear(db.L), GainMath.DbToLinear(db.R));
     }
 
     /// <summary>この出力の最終ミックスのエフェクト（M11-5。ローカット・EQ・リミッター）。動作中でも変えられる（開き直さない）。</summary>
@@ -235,12 +243,11 @@ public sealed class OutputEngine : IDisposable
         _taps = Enumerable.Range(0, Lanes).Select(_ => new InputTap()).ToArray();
         SyncLanes(keys, inputs);   // 入力を借りて複製先を付ける（途中で例外になっても、借りた分は TearDown で返す）
         var taps = _taps;
-        var linear = GainMath.DbToLinear(_volumeDb);
         _dev = _outs.Create(id);
         var err = _dev.Start((rate, ch) =>
         {
             var r = new OutputRenderer(taps, rate, ch);
-            r.Bus.MasterGain = GainMath.DbToLinear(_volumeDb);
+            r.Bus.SetMaster(GainMath.DbToLinear(_volumeDb), GainMath.DbToLinear(_volumeRDb));
             r.SetMasterFx(_fx);
             r.Sink = _sink;
             return r;
@@ -249,7 +256,7 @@ public sealed class OutputEngine : IDisposable
         _renderer = _dev.Renderer;
         if (_renderer != null)
         {
-            _renderer.Bus.MasterGain = linear;
+            _renderer.Bus.SetMaster(GainMath.DbToLinear(_volumeDb), GainMath.DbToLinear(_volumeRDb));
             _renderer.SetMasterFx(_fx);   // 開いている間に変えられていたときのため
         }
         return null;

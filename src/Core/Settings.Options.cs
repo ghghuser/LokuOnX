@@ -33,13 +33,50 @@ public sealed partial class Settings
     /// <summary>待機中もレベル表示（旧「入力チェック」）: 録音していないあいだも、メーターと波形を動かす（既定ON）。</summary>
     public bool InputCheck { get => Flag("InputCheck", true); set => SetFlag("InputCheck", value); }
 
-    /// <summary>全体ゲイン（dB。ミックス後に掛ける。最小＝ミュート）。既定 0。デバイスごとのゲインとは別。</summary>
+    /// <summary>全体ゲイン（dB。ミックス後に掛ける。最小＝ミュート）。既定 0。デバイスごとのゲインとは別。左右それぞれのときは左、バランスのときは音量。</summary>
     public double MasterGainDb
     {
-        get => double.TryParse(Get("MasterGain", "0"), System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture, out var d) ? Math.Clamp(d, MinGainDb, MaxGainDb) : 0;
+        get => Math.Clamp(Dbl("MasterGain"), MinGainDb, MaxGainDb);
         set => Set("MasterGain", Math.Clamp(value, MinGainDb, MaxGainDb).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
     }
+
+    /// <summary>全体ゲインの動かし方（0 左右一括／1 左右それぞれ／2 バランス）。既定 0。</summary>
+    public int MasterGainMode => Math.Clamp((int)Math.Round(Dbl("MasterGainMode")), 0, 2);
+
+    /// <summary>全体ゲインの右のゲイン（dB。左右それぞれのとき）。</summary>
+    public double MasterGainRDb => Math.Clamp(Dbl("MasterGainR"), MinGainDb, MaxGainDb);
+
+    /// <summary>全体ゲインのバランス（−1〜+1。バランスのとき）。</summary>
+    public double MasterBalance => MasterGainMode == 2 ? Math.Clamp(Dbl("MasterBalance"), -1, 1) : 0;
+
+    /// <summary>全体ゲインの左右それぞれの値。</summary>
+    public ChGain MasterGains => GainMath.Channels(MasterGainMode, MasterGainDb, MasterGainRDb, MasterBalance);
+
+    /// <summary>全体ゲインの状態をまとめて保存する（一括のときは追加のキーを消す）。</summary>
+    public void SetMasterState(int mode, double db, double rDb, double balance)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        mode = Math.Clamp(mode, 0, 2);
+        _ini.Set(Section, "MasterGain", Math.Clamp(db, MinGainDb, MaxGainDb).ToString("0.#", inv));
+        if (mode == 0)
+        {
+            _ini.Remove(Section, "MasterGainMode");
+            _ini.Remove(Section, "MasterGainR");
+            _ini.Remove(Section, "MasterBalance");
+        }
+        else
+        {
+            _ini.Set(Section, "MasterGainMode", mode.ToString(inv));
+            _ini.Set(Section, "MasterGainR", Math.Clamp(rDb, MinGainDb, MaxGainDb).ToString("0.#", inv));
+            _ini.Set(Section, "MasterBalance", (mode == 2 ? Math.Clamp(double.IsNaN(balance) ? 0 : balance, -1, 1) : 0).ToString("0.##", inv));
+        }
+        Save();
+    }
+
+    /// <summary>ini の数値（無い・壊れている・NaN は 0）。</summary>
+    private double Dbl(string key) =>
+        double.TryParse(Get(key, "0"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d)
+        && !double.IsNaN(d) && !double.IsInfinity(d) ? d : 0;
 
     // ---- デバイスが外れたとき（M7。自動再開は AutoResume） ----
     /// <summary>すべてのデバイスが外れたら、戻るまで一時停止する（既定OFF＝無音で埋めて続ける）。</summary>

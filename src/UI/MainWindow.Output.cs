@@ -105,7 +105,7 @@ public partial class MainWindow : IOutputHost
         var cfg = _outCfgs[i];
         var e = _outHub[i];
         e.DeviceId = cfg.DeviceId;
-        e.VolumeDb = cfg.VolumeDb;
+        e.SetVolume(cfg.Volumes);
         var fx = cfg.FxCopy();
         if (!e.Fx.SameSound(fx)) e.Fx = fx;   // 音量などを動かすたびに、エフェクトの状態を作り直さない
         ApplySends(i);

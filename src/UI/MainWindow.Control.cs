@@ -181,7 +181,7 @@ public partial class MainWindow
     private string? ControlOutputVolume(int index, double db)
     {
         if (index >= _outCfgs.Count) return Loc.Get("control.err.noOutput", index + 1);
-        ((IOutputHost)this).Update(index, _outCfgs[index] with { VolumeDb = db });
+        ((IOutputHost)this).Update(index, _outCfgs[index] with { VolumeDb = db, VolumeRDb = _outCfgs[index].VolumeMode == 1 ? db : _outCfgs[index].VolumeRDb });
         _outWindow?.Reload();
         return null;
     }

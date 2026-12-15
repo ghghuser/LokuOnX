@@ -8,8 +8,12 @@ public sealed record OutSend(bool On = true, double Db = 0, bool Free = false);
 /// 送りは入力の行（スロット1〜4。メイン画面の入力デバイス欄の上から順）ごとに持つ。
 /// Fx＝この出力の最終ミックスにかけるエフェクト（M11-5。null＝かけない）。record の with で複製されるので、編集するときは必ず Clone してから。WPF や Windows API には依存しない（§6-3）。
 /// </summary>
-public sealed record OutputConfig(string Name, string DeviceId, double VolumeDb, IReadOnlyList<OutSend> Sends, OutputFxSetting? Fx = null)
+public sealed record OutputConfig(string Name, string DeviceId, double VolumeDb, IReadOnlyList<OutSend> Sends, OutputFxSetting? Fx = null,
+    int VolumeMode = 0, double VolumeRDb = 0, double VolumeBalance = 0)
 {
+    /// <summary>全体音量の左右それぞれの値（VolumeMode＝0 左右一括／1 左右それぞれ〔VolumeDb＝左、VolumeRDb＝右〕／2 バランス〔VolumeDb＝音量、VolumeBalance −1〜+1〕）。</summary>
+    public ChGain Volumes => GainMath.Channels(VolumeMode, VolumeDb, VolumeRDb, VolumeBalance);
+
     public const int MaxOutputs = 4;
     public const int InputSlots = 4;
     public const int MaxNameLength = 12;
@@ -65,7 +69,11 @@ public sealed record OutputConfig(string Name, string DeviceId, double VolumeDb,
             if (fx.IsDefault) fx = null;   // 何も設定していなければ持たない（保存・比較が簡単になる）
         }
         var name = CleanName(Name, DefaultName(index));
+        int mode = Math.Clamp(VolumeMode, 0, 2);
         return new OutputConfig(name, DeviceId ?? "",
-            Math.Clamp(double.IsNaN(VolumeDb) ? 0 : VolumeDb, Settings.MinGainDb, Settings.MaxGainDb), sends, fx);
+            Math.Clamp(double.IsNaN(VolumeDb) ? 0 : VolumeDb, Settings.MinGainDb, Settings.MaxGainDb), sends, fx,
+            mode,
+            mode == 1 ? Math.Clamp(double.IsNaN(VolumeRDb) ? 0 : VolumeRDb, Settings.MinGainDb, Settings.MaxGainDb) : 0,
+            mode == 2 ? Math.Clamp(double.IsNaN(VolumeBalance) ? 0 : VolumeBalance, -1, 1) : 0);
     }
 }

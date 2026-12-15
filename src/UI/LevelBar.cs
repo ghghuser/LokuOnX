@@ -39,6 +39,7 @@ public sealed class LevelBar : FrameworkElement
     private static readonly Brush Back = Frozen(new SolidColorBrush(Color.FromArgb(0x40, 0x80, 0x80, 0x80)));
     private static readonly Brush ClipOff = Frozen(new SolidColorBrush(Color.FromArgb(0x70, 0x80, 0x80, 0x80)));
     private static readonly Brush HoldLine = Frozen(new SolidColorBrush(Color.FromRgb(0xF2, 0xF2, 0xF2)));
+    private static readonly Brush CenterTick = Frozen(new SolidColorBrush(Color.FromArgb(0xA0, 0xC0, 0xC0, 0xC0)));
     private static readonly Pen HoldEdge = FrozenPen(new Pen(new SolidColorBrush(Color.FromArgb(0x70, 0, 0, 0)), 0.5));
 
     private double _level;
@@ -47,7 +48,22 @@ public sealed class LevelBar : FrameworkElement
     private DateTime _clipUntil = DateTime.MinValue;
     private bool _muted;
 
+    private int _direction;
+
     public LevelBar() => Height = 9;
+
+    /// <summary>伸びる向き。0＝左端から右へ（ふつう）／-1＝真ん中から左へ／+1＝真ん中から右へ（バランスのとき、L と R の棒を左右に分けて伸ばす）。</summary>
+    public int Direction
+    {
+        get => _direction;
+        set
+        {
+            int v = Math.Clamp(value, -1, 1);
+            if (v == _direction) return;
+            _direction = v;
+            InvalidateVisual();
+        }
+    }
 
     /// <summary>角の丸み（小さいほど四角に近い）。</summary>
     private const double Radius = 1.2;
@@ -107,25 +123,56 @@ public sealed class LevelBar : FrameworkElement
         double barW = w - ClipWidth - Gap;
         double r = Math.Min(Radius, h / 2);
         dc.DrawRoundedRectangle(_muted ? MeterColors.MutedBg : ((TryFindResource("MeterBg") ?? TryFindResource("LaneBg")) as Brush ?? Back), null, new Rect(0, 0, barW, h), r, r);
-        if (!_muted && _level > 0.001)
+        if (_direction != 0) RenderCentered(dc, barW, h);
+        else
         {
-            // 棒の角は丸めたまま、中を 緑・黄・赤 の帯で塗り分ける
-            dc.PushClip(new RectangleGeometry(new Rect(0, 0, Math.Max(2, barW * _level), h), r, r));
-            dc.DrawRectangle(MeterColors.Green, null, new Rect(0, 0, barW * Math.Min(_level, YellowFrom) + 2, h));
-            if (_level > YellowFrom)
-                dc.DrawRectangle(MeterColors.Yellow, null,
-                    new Rect(barW * YellowFrom, 0, barW * (Math.Min(_level, RedFrom) - YellowFrom), h));
-            if (_level > RedFrom)
-                dc.DrawRectangle(MeterColors.Red, null, new Rect(barW * RedFrom, 0, barW * (_level - RedFrom), h));
-            dc.Pop();
-        }
-        if (!_muted && _hold > 0.02)
-        {
-            double x = Math.Min(barW - 2, barW * _hold);
-            dc.DrawRectangle(HoldLine, HoldEdge, new Rect(Math.Max(0, x - 1), 0, 2, h));
+            if (!_muted && _level > 0.001)
+            {
+                // 棒の角は丸めたまま、中を 緑・黄・赤 の帯で塗り分ける
+                dc.PushClip(new RectangleGeometry(new Rect(0, 0, Math.Max(2, barW * _level), h), r, r));
+                dc.DrawRectangle(MeterColors.Green, null, new Rect(0, 0, barW * Math.Min(_level, YellowFrom) + 2, h));
+                if (_level > YellowFrom)
+                    dc.DrawRectangle(MeterColors.Yellow, null,
+                        new Rect(barW * YellowFrom, 0, barW * (Math.Min(_level, RedFrom) - YellowFrom), h));
+                if (_level > RedFrom)
+                    dc.DrawRectangle(MeterColors.Red, null, new Rect(barW * RedFrom, 0, barW * (_level - RedFrom), h));
+                dc.Pop();
+            }
+            if (!_muted && _hold > 0.02)
+            {
+                double x = Math.Min(barW - 2, barW * _hold);
+                dc.DrawRectangle(HoldLine, HoldEdge, new Rect(Math.Max(0, x - 1), 0, 2, h));
+            }
         }
         bool clip = DateTime.Now < _clipUntil;
         dc.DrawRoundedRectangle(clip ? MeterColors.Red : _muted ? MeterColors.Muted : ClipOff, null,
             new Rect(barW + Gap, 0, ClipWidth, h), r, r);
+    }
+
+    /// <summary>真ん中から左右どちらかへ伸ばす描き方（バランスのとき）。半分の幅に -60〜0 dB を割り当てる。</summary>
+    private void RenderCentered(DrawingContext dc, double barW, double h)
+    {
+        double half = barW / 2;
+        double dir = _direction;
+        // 割合 f（0〜1）を x 座標にする（真ん中が 0、端が 1）
+        double X(double f) => half + dir * half * f;
+        Rect Band(double f0, double f1)
+        {
+            double a = X(f0), b = X(f1);
+            return new Rect(Math.Min(a, b), 0, Math.Abs(b - a), h);
+        }
+        if (!_muted && _level > 0.001)
+        {
+            dc.DrawRectangle(MeterColors.Green, null, Band(0, Math.Min(_level, YellowFrom)));
+            if (_level > YellowFrom) dc.DrawRectangle(MeterColors.Yellow, null, Band(YellowFrom, Math.Min(_level, RedFrom)));
+            if (_level > RedFrom) dc.DrawRectangle(MeterColors.Red, null, Band(RedFrom, _level));
+        }
+        if (!_muted && _hold > 0.02)
+        {
+            double x = X(Math.Min(1, _hold));
+            dc.DrawRectangle(HoldLine, HoldEdge, new Rect(Math.Clamp(x - 1, 0, Math.Max(0, barW - 2)), 0, 2, h));
+        }
+        // 真ん中の目印（棒の内側の端）
+        dc.DrawRectangle(CenterTick, null, new Rect(half - 0.5, 0, 1, h));
     }
 }

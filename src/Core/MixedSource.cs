@@ -32,6 +32,8 @@ public sealed class MixedSource : IAudioSource
     private System.Threading.Timer? _timer;
     private float _master = 1f;                 // 全体ゲイン（ミックス後に掛ける）
     private float _masterTarget = 1f;
+    private float _masterR = 1f;                // 右（バランス・左右それぞれのとき。左右同じなら _master と同じ値）
+    private float _masterTargetR = 1f;
     private long _mixed;                        // 出力したフレーム数
     private bool _stopped;
     private bool _started;                      // Start が最後まで成功した
@@ -78,7 +80,16 @@ public sealed class MixedSource : IAudioSource
     private double Now() => _hub.Now();
 
     /// <summary>全体ゲイン（dB。最小＝ミュート）。録音中も変えられる（1回の処理の中で滑らかに切り替わる）。</summary>
-    public void SetMasterGain(double gainDb) => _masterTarget = GainMath.DbToLinear(gainDb);
+    public void SetMasterGain(double gainDb) => SetMasterGain(new ChGain(gainDb, gainDb));
+
+    /// <summary>全体ゲインを左右別に決める（バランス・左右それぞれ）。モノラルの録音は左右の平均。</summary>
+    public void SetMasterGain(ChGain gainDb)
+    {
+        float l = GainMath.DbToLinear(gainDb.L), r = GainMath.DbToLinear(gainDb.R);
+        if (_ch == 1 && l != r) l = r = (l + r) * 0.5f;
+        _masterTarget = l;
+        _masterTargetR = r;
+    }
 
     /// <summary>録音中にゲインを変える（index は inputs の順）。</summary>
     public void SetGain(int index, ChGain gainDb)
@@ -176,11 +187,15 @@ public sealed class MixedSource : IAudioSource
             Array.Clear(_mix, 0, floats);
             foreach (var e in _entries) e.Stream.MixInto(_mix, n, _scratch);
 
-            float g0 = _master, g1 = _masterTarget;
-            _master = g1;
+            float gl0 = _master, gl1 = _masterTarget, gr0 = _masterR, gr1 = _masterTargetR;
+            _master = gl1;
+            _masterR = gr1;
             for (int i = 0; i < floats; i++)
             {
-                float v = g0 == g1 ? _mix[i] * g1 : _mix[i] * (g0 + (g1 - g0) * (i / _ch) / n);
+                int frame = i / _ch;
+                bool right = i - frame * _ch == 1;   // 2チャンネル目だけ右。ほかは左
+                float g0 = right ? gr0 : gl0, g1 = right ? gr1 : gl1;
+                float v = g0 == g1 ? _mix[i] * g1 : _mix[i] * (g0 + (g1 - g0) * frame / n);
                 if (float.IsNaN(v)) v = 0f;
                 else if (v > 1f) v = 1f;
                 else if (v < -1f) v = -1f;

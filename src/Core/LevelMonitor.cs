@@ -15,6 +15,7 @@ public sealed class LevelMonitor : IDisposable
     private readonly float[] _peakL, _peakR;   // デバイスごとの左右のピーク（ゲイン後）
     private readonly object _lock = new();
     private float _master = 1f;
+    private float _masterR = 1f;
     private float _chL, _chR;   // 出力のL/Rのピーク（デバイスごとのゲインを掛けたあとの最大。全体ゲインは取り出すときに掛ける）
     private bool _released;
 
@@ -65,7 +66,14 @@ public sealed class LevelMonitor : IDisposable
     }
 
     /// <summary>全体ゲイン（dB。最小＝ミュート）。出力のL/Rのメーターに反映する。</summary>
-    public void SetMasterGain(double gainDb) => _master = GainMath.DbToLinear(gainDb);
+    public void SetMasterGain(double gainDb) => SetMasterGain(new ChGain(gainDb, gainDb));
+
+    /// <summary>全体ゲインを左右別に反映する（バランス・左右それぞれ）。</summary>
+    public void SetMasterGain(ChGain gainDb)
+    {
+        _master = GainMath.DbToLinear(gainDb.L);
+        _masterR = GainMath.DbToLinear(gainDb.R);
+    }
 
     /// <summary>DeviceStream が測ったピークを、このモニターの集計へ移す（3つの Take から呼ぶ。取り出しが重ならないよう、ここで一本化する）。</summary>
     private void Drain()
@@ -94,7 +102,7 @@ public sealed class LevelMonitor : IDisposable
         lock (_lock)
         {
             var l = _chL * _master;
-            var r = _chR * _master;
+            var r = _chR * _masterR;
             _chL = _chR = 0;
             return (l, r);
         }

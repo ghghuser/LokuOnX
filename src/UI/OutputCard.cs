@@ -227,9 +227,8 @@ public sealed class OutputCard : Border
         root.Children.Add(_caution);
 
         _meter.Margin = new Thickness(0, 10, 0, 0);
-        _meter.Gain.Value = Cfg.VolumeDb;
-        _meter.Gain.AttachReset(_meter.GainText);   // 数字のダブルクリックで 0 dB
-        ShowVolume();
+        _meter.Gain.SetState(Cfg.VolumeMode, Cfg.VolumeDb, Cfg.VolumeRDb, Cfg.VolumeBalance);
+        _meter.ShowGain();   // 数字のダブルクリックで 0 dB は OutputMeter が受け持つ
         _meter.Gain.ValueChanged += (_, _) => OnVolume();
         root.Children.Add(_meter);
 
@@ -292,32 +291,14 @@ public sealed class OutputCard : Border
 
     private void OnVolume()
     {
-        ShowVolume();
         if (_loading) return;
-        _host.Update(_index, Cfg with { VolumeDb = _meter.Gain.Value });
+        var g = _meter.Gain;
+        _host.Update(_index, Cfg with { VolumeDb = g.Value, VolumeMode = g.Mode, VolumeRDb = g.Mode == 1 ? g.ValueR : 0, VolumeBalance = g.Mode == 2 ? g.Balance : 0 });
     }
 
     private static string GainLabel(double db) => GainMath.IsMuted(db)
         ? Loc.Get("outputcard.s15")
         : db.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + " dB";
-
-    private void ShowVolume()
-    {
-        var db = _meter.Gain.Value;
-        _meter.GainText.Text = GainLabel(db);
-        bool muted = GainMath.IsMuted(db);
-        _meter.Gain.Muted = muted;
-        if (muted)
-        {
-            _meter.GainText.Foreground = MeterColors.Muted;
-            _meter.GainText.FontWeight = FontWeights.SemiBold;
-        }
-        else
-        {
-            _meter.GainText.ClearValue(TextBlock.ForegroundProperty);
-            _meter.GainText.ClearValue(TextBlock.FontWeightProperty);
-        }
-    }
 
     private void AskRemove()
     {

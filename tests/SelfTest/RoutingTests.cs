@@ -107,6 +107,35 @@ static class RoutingTests
             check(dest.All(x => x == 0f) && st.PeakL == 0 && st.PeakR == 0 && !st.Clipped, "すべてオフなら無音");
         }
 
+        section("ミキサー(全体音量を左右別に: バランス・左右それぞれ)");
+        {
+            int n = 4, ch = 2;
+            var src = new float[n * ch]; for (int j = 0; j < src.Length; j++) src[j] = 0.5f;
+            var dest = new float[n * ch];
+            var bus = new MixBus(1);
+            bus.SetMaster(1f, 0f);
+            var st = bus.Process(new[] { src }, n, ch, dest);
+            check(dest[0] == 0.5f && dest[1] == 0f && st.PeakL == 0.5f && st.PeakR == 0f, "右だけ0にすると、左だけ通る");
+            bus.SetMaster(0.5f, 0.25f);
+            bus.Process(new[] { src }, n, ch, dest);
+            check(dest[0] == 0.25f && dest[1] == 0.125f && dest[6] == 0.25f && dest[7] == 0.125f, "左右それぞれの音量がかかる");
+            // エフェクトを通す経路でも、左右別の音量はエフェクトの前にかかる
+            float seenL = -1, seenR = -1;
+            bus.Process(new[] { src }, n, ch, dest, null, (b, f) => { seenL = b[0]; seenR = b[1]; });
+            check(seenL == 0.25f && seenR == 0.125f && dest[0] == 0.25f && dest[1] == 0.125f, "エフェクトの前に左右別の音量をかける", $"{seenL} {seenR}");
+            // 左右が同じなら、MasterGain と同じ結果（ビット単位）
+            var a = new float[n * ch]; var b2 = new float[n * ch];
+            bus.SetMaster(0.7f, 0.7f); bus.Process(new[] { src }, n, ch, a);
+            bus.MasterGain = 0.7f; bus.Process(new[] { src }, n, ch, b2);
+            check(SameBits(a, b2, a.Length), "左右が同じなら MasterGain と同じ結果");
+            // モノラルの出力は左右の平均
+            var m = new float[n]; var md = new float[n];
+            for (int j = 0; j < n; j++) m[j] = 0.5f;
+            bus.SetMaster(1f, 0f);
+            bus.Process(new[] { m }, n, 1, md);
+            check(Math.Abs(md[0] - 0.25f) < 1e-6f, "モノラルの出力は左右の平均", md[0].ToString());
+        }
+
         section("ミキサー(全体音量・切り詰め・複数バス)");
         {
             int n = 4, ch = 2;

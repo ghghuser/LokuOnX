@@ -40,7 +40,7 @@ public partial class MainWindow : Window
         LoadDevices();
         Devices.Resolve = RealInputKey;
         Devices.LoopOutputs = LoopOutputNames;
-        Devices.AttachMaster(OutMeter.Gain, OutMeter.GainText);   // 全体ゲインは出力メーターと一体（Init の前に）
+        Devices.AttachMaster(OutMeter);   // 全体ゲインは出力メーターと一体（Init の前に）
         Devices.Init(settings, _devices, DefaultCaptureKey());
         SyncOutputInputs();
         Devices.Changed += () => { Devices.ClearError(); CheckDuplicateRows(); CheckAsioRows(); UpdateInfo(); SyncOutputInputs(); };
@@ -49,11 +49,11 @@ public partial class MainWindow : Window
         CheckAsioRows();
         Devices.RefreshRequested += () => Refresh_Click(this, new RoutedEventArgs());
         Devices.GainChanged += (index, db) => { _session?.SetGain(index, db); OnInputGain(index, db); };
-        Devices.MasterGainChanged += db =>
+        Devices.MasterGainChanged += gains =>
         {
-            _session?.SetMasterGain(db);
-            _checkMon?.SetMasterGain(db);
-            _monitor?.SetMasterGain(db);
+            _session?.SetMasterGain(gains);
+            _checkMon?.SetMasterGain(gains);
+            _monitor?.SetMasterGain(gains);
         };
         Quality.DeviceFormat = DeviceFormat;
         Quality.Init(settings);

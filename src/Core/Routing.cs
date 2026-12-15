@@ -16,7 +16,8 @@ public sealed class MixBus
 {
     private readonly bool[] on;
     private readonly float[] gain;      // 送りの音量(リニア)。1 のときは掛け算を省く
-    private volatile float master = 1f; // 全体音量(リニア)
+    private volatile float master = 1f;
+    private volatile float masterR = 1f; // 全体音量(リニア)
 
     public int InputCount { get; }
 
@@ -31,7 +32,10 @@ public sealed class MixBus
     }
 
     /// <summary>全体音量(リニア。1=そのまま)。</summary>
-    public float MasterGain { get => master; set => master = value; }
+    public float MasterGain { get => master; set { master = value; masterR = value; } }
+
+    /// <summary>全体音量を左右別に決める(リニア。バランス・左右それぞれのとき)。左右が同じなら MasterGain と同じ。</summary>
+    public void SetMaster(float left, float right) { master = left; masterR = right; }
 
     /// <summary>入力 input をこのバスに送るか、送る音量(リニア)を決める。範囲外の入力は無視する。</summary>
     public void SetSend(int input, bool isOn, float linearGain = 1f)
@@ -63,20 +67,28 @@ public sealed class MixBus
             else if (g != 0f) { for (int j = 0; j < samples; j++) dest[j] += b[j] * g; }
         }
 
-        float gm = master;
+        float gm = master, gmR = masterR;
+        if (ch == 1 && gm != gmR) gm = gmR = (gm + gmR) * 0.5f;   // モノラルの出力は、左右の平均
         if (post != null)
         {
             // 全体音量をかけたあと、切り詰める前にエフェクト(EQ・リミッター)を通す
-            if (gm != 1f) for (int j = 0; j < samples; j++) dest[j] *= gm;
+            if (gm == gmR) { if (gm != 1f) for (int j = 0; j < samples; j++) dest[j] *= gm; }
+            else
+                for (int f = 0; f < frames; f++)
+                {
+                    dest[f * ch] *= gm;
+                    dest[f * ch + 1] *= gmR;
+                    for (int c = 2; c < ch; c++) dest[f * ch + c] *= gm;
+                }
             post(dest, frames);
-            gm = 1f;
+            gm = gmR = 1f;
         }
         var st = new MixStats();
         float pl = 0, pr = 0;
         for (int f = 0; f < frames; f++)
         {
             float l = dest[f * ch] * gm;
-            float r = ch > 1 ? dest[f * ch + 1] * gm : l;
+            float r = ch > 1 ? dest[f * ch + 1] * gmR : l;
             if (l > 1f || l < -1f) { st.Clipped = true; l = l > 0 ? 1f : -1f; }
             if (r > 1f || r < -1f) { st.Clipped = true; r = r > 0 ? 1f : -1f; }
             dest[f * ch] = l; if (ch > 1) dest[f * ch + 1] = r;

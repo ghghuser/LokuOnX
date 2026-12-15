@@ -274,6 +274,12 @@ public sealed class GainMeter : Grid
 
     private void Place()
     {
+        if (_bars.Count == 2)
+        {
+            // バランスのときは、メーターも真ん中から L は左へ・R は右へ伸ばす
+            _bars[0].Direction = _mode == 2 ? -1 : 0;
+            _bars[1].Direction = _mode == 2 ? 1 : 0;
+        }
         if (ActualWidth <= 0 || _max <= _min) return;
         double w = BarWidth;
         double gap = _mode == 1 && _bars.Count == 2 ? GapSplit : GapNormal;

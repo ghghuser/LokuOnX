@@ -70,7 +70,8 @@ public partial class MainWindow : IEffectHost
         if (!recFx) return mixPeak;
         float dry = 0;
         foreach (var (l, r) in devicePeaks) dry = Math.Max(dry, Math.Max(l, r));
-        return dry * (float)GainMath.DbToLinear(Devices.MasterGainDb);
+        var m = Devices.MasterGains;   // 左右別のとき（バランスなど）は、大きいほうで判定
+        return dry * Math.Max(GainMath.DbToLinear(m.L), GainMath.DbToLinear(m.R));
     }
 
     private void OpenFx(int slot)

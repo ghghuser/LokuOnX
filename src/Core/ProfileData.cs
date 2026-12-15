@@ -28,6 +28,11 @@ public sealed class ProfileOutput
     public string Name { get; set; } = "";
     public string DeviceId { get; set; } = "";
     public double VolumeDb { get; set; }
+
+    /// <summary>全体音量の動かし方（0 左右一括／1 左右それぞれ／2 バランス）。旧プロファイルは 0。</summary>
+    public int VolumeMode { get; set; }
+    public double VolumeRDb { get; set; }
+    public double VolumeBalance { get; set; }
     public List<ProfileSend> Sends { get; set; } = new();
 
     /// <summary>この出力の最終ミックスのエフェクト（M11-5。ローカット・EQ・リミッター）。null＝かけない（旧プロファイルも同じ）。</summary>

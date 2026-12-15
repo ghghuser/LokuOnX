@@ -98,7 +98,7 @@ public partial class MainWindow
         {
             var monitor = new LevelMonitor(_hub, inputs);
             monitor.Start();
-            monitor.SetMasterGain(Devices.MasterGainDb);
+            monitor.SetMasterGain(Devices.MasterGains);
             _monitor = monitor;
             Devices.StartWave();
             OverallWave.Clear();
@@ -206,7 +206,7 @@ public partial class MainWindow
             {
                 var monitor = new LevelMonitor(_hub, inputs);
                 monitor.Start();
-                monitor.SetMasterGain(Devices.MasterGainDb);
+                monitor.SetMasterGain(Devices.MasterGains);
                 _checkMon = monitor;
                 _checkSig = sig;
                 Devices.StartWave();   // 入力チェック中も波形を流す

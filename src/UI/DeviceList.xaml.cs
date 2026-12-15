@@ -48,7 +48,7 @@ public partial class DeviceList : UserControl
     private bool _touched;
     private bool _masterDirty;
     private GainMeter? _master;
-    private TextBlock? _masterText;
+    private OutputMeter? _masterMeter;
     private readonly string[] _names = new string[Settings.MaxInputs];   // 入力の名前（空＝既定の「入力N」）
 
     /// <summary>入力の名前を変えた（メイン画面・出力カード・エフェクトの見出しで共通に使う）。</summary>
@@ -133,7 +133,7 @@ public partial class DeviceList : UserControl
     }
 
     /// <summary>全体ゲインが変わった（dB）。録音中も使える。</summary>
-    public event Action<double>? MasterGainChanged;
+    public event Action<ChGain>? MasterGainChanged;
 
     /// <summary>デバイスの選択・追加・削除・ミックス/別ファイルの切替があった。</summary>
     public event Action? Changed;
@@ -213,8 +213,11 @@ public partial class DeviceList : UserControl
         while (_rows.Count < Settings.MaxInputs) AddRow("", 0);   // 空き行（デバイスを選ぶまで録音に使われない）
         MixRadio.IsChecked = !_s.SeparateFiles;
         SeparateRadio.IsChecked = _s.SeparateFiles;
-        if (_master != null) _master.Value = _s.MasterGainDb;
-        ShowMasterGain();
+        if (_master != null)
+        {
+            _master.SetState(_s.MasterGainMode, _s.MasterGainDb, _s.MasterGainRDb, _s.MasterBalance);
+            _masterMeter?.ShowGain();
+        }
         _loading = false;
         UpdateLayout2();
     }
@@ -563,7 +566,7 @@ public partial class DeviceList : UserControl
         // 左右それぞれ: 1行の高さを棒の間隔（6＋3）に合わせて、L・R の数字を各棒の高さにそろえる。目盛りの数字は消す
         row.GainText.LineHeight = g.Mode == 1 ? 9 : double.NaN;
         row.GainText.LineStackingStrategy = g.Mode == 1 ? LineStackingStrategy.BlockLineHeight : LineStackingStrategy.MaxHeight;
-        row.Scale.Visibility = g.Mode == 1 ? Visibility.Collapsed : Visibility.Visible;
+        row.Scale.Visibility = g.Mode != 0 ? Visibility.Collapsed : Visibility.Visible;
         row.ModeButton.Content = g.Mode switch { 1 => "⇅", 2 => "⇄", _ => "≡" };
         row.ModeButton.ToolTip = Loc.Get("devlist.mode." + g.Mode);
     }
@@ -600,29 +603,19 @@ public partial class DeviceList : UserControl
     }
 
     // ---- 全体ゲイン（つまみは画面右の出力メーターと一体。MainWindow が AttachMaster で渡す） ----
-    /// <summary>全体ゲインのつまみと数値の表示を受け取る。Init の前に呼ぶこと。</summary>
-    public void AttachMaster(GainMeter gain, TextBlock text)
+    /// <summary>全体ゲインのつまみと数値の表示（出力メーターと一体）を受け取る。Init の前に呼ぶこと。</summary>
+    public void AttachMaster(OutputMeter meter)
     {
-        _master = gain;
-        _masterText = text;
-        gain.AttachReset(text);
-        gain.ValueChanged += Master_ValueChanged;
-    }
-
-    private void ShowMasterGain()
-    {
-        if (_master == null || _masterText == null) return;
-        _masterText.Text = GainLabel(_master.Value);
-        _master.Muted = GainMath.IsMuted(_master.Value);
-        MuteText(_masterText, _master.Muted);
+        _masterMeter = meter;
+        _master = meter.Gain;
+        _master.ValueChanged += Master_ValueChanged;
     }
 
     private void Master_ValueChanged(object? sender, EventArgs e)
     {
-        ShowMasterGain();
         if (_loading || _s == null || _master == null) return;
         _masterDirty = true;
-        MasterGainChanged?.Invoke(_master.Value);
+        MasterGainChanged?.Invoke(_master.Channels);
         _saveTimer.Stop();
         _saveTimer.Start();
     }
@@ -688,7 +681,7 @@ public partial class DeviceList : UserControl
         if (_s != null && !_loading && _masterDirty)
         {
             _masterDirty = false;
-            _s.MasterGainDb = _master?.Value ?? 0;
+            if (_master != null) _s.SetMasterState(_master.Mode, _master.Value, _master.ValueR, _master.Balance);
         }
         if (_s == null || _loading || !_touched) return;
         _s.Inputs = AllRows();
@@ -748,10 +741,13 @@ public partial class DeviceList : UserControl
     /// <summary>全体ゲイン（dB）。</summary>
     public double MasterGainDb => _master?.Value ?? 0;
 
+    /// <summary>全体ゲインの左右それぞれの値（動かし方〔一括・左右それぞれ・バランス〕を反映）。</summary>
+    public ChGain MasterGains => _master?.Channels ?? new ChGain(0, 0);
+
     /// <summary>全体ゲインを指定する（制御API用。画面のつまみと同じ経路で、録音・待機へも反映される）。</summary>
     public void SetMasterGainDb(double db)
     {
-        if (_master != null) _master.Value = db;
+        _master?.SetGainDb(db);
     }
 
     /// <summary>入力 slot（0〜）が使える行か（デバイスが選ばれている）。</summary>

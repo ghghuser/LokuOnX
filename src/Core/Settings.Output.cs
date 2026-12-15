@@ -39,7 +39,9 @@ public sealed partial class Settings
                 }
                 var fx = OutputFxSetting.ReadFrom(new IniSection(_ini, OutSection), $"Fx{i}_");
                 list.Add(new OutputConfig(_ini.Get(OutSection, $"Name{i}", ""), _ini.Get(OutSection, $"Device{i}", ""),
-                    Num(_ini.Get(OutSection, $"Volume{i}", "0")), sends, fx).Normalize(i - 1));
+                    Num(_ini.Get(OutSection, $"Volume{i}", "0")), sends, fx,
+                    (int)Num(_ini.Get(OutSection, $"VolumeMode{i}", "0")), Num(_ini.Get(OutSection, $"VolumeR{i}", "0")),
+                    Num(_ini.Get(OutSection, $"VolumeBal{i}", "0"))).Normalize(i - 1));
             }
             return list;
         }
@@ -55,6 +57,9 @@ public sealed partial class Settings
                     _ini.Remove(OutSection, $"Name{i}");
                     _ini.Remove(OutSection, $"Device{i}");
                     _ini.Remove(OutSection, $"Volume{i}");
+                    _ini.Remove(OutSection, $"VolumeMode{i}");
+                    _ini.Remove(OutSection, $"VolumeR{i}");
+                    _ini.Remove(OutSection, $"VolumeBal{i}");
                     for (int s = 1; s <= OutputConfig.InputSlots; s++) _ini.Remove(OutSection, $"Send{i}_{s}");
                     foreach (var k in OutputFxSetting.IniKeys) _ini.Remove(OutSection, $"Fx{i}_{k}");
                     continue;
@@ -63,6 +68,16 @@ public sealed partial class Settings
                 _ini.Set(OutSection, $"Name{i}", c.Name);
                 _ini.Set(OutSection, $"Device{i}", c.DeviceId);
                 _ini.Set(OutSection, $"Volume{i}", c.VolumeDb.ToString("0.#", CultureInfo.InvariantCulture));
+                // 全体音量の動かし方（一括のときは書かず、前に書いたものも消す）
+                _ini.Remove(OutSection, $"VolumeMode{i}");
+                _ini.Remove(OutSection, $"VolumeR{i}");
+                _ini.Remove(OutSection, $"VolumeBal{i}");
+                if (c.VolumeMode != 0)
+                {
+                    _ini.Set(OutSection, $"VolumeMode{i}", c.VolumeMode.ToString(CultureInfo.InvariantCulture));
+                    _ini.Set(OutSection, $"VolumeR{i}", c.VolumeRDb.ToString("0.#", CultureInfo.InvariantCulture));
+                    _ini.Set(OutSection, $"VolumeBal{i}", c.VolumeBalance.ToString("0.##", CultureInfo.InvariantCulture));
+                }
                 for (int s = 1; s <= OutputConfig.InputSlots; s++)
                 {
                     var send = c.SendAt(s - 1);

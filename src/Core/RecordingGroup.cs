@@ -135,7 +135,7 @@ public sealed class RecordingGroup : IDisposable
                 var lane = lanes[idx];
                 var mixInputs = lane.Select(i => new MixInput(i.Key, LabelOf(i.Key), i.Gains)).ToList();
                 var src = new MixedSource(hub, mixInputs, devices);
-                src.SetMasterGain(s.MasterGainDb);
+                src.SetMasterGain(s.MasterGains);
                 sources.Add(src);
                 var label = lane.Count == 1 ? LabelOf(lane[0].Key) : Loc.Get("recordinggroup.s06");
                 var plan = RecordingPlan.Create(s, label, now, separate ? idx : null, separate);
@@ -199,7 +199,10 @@ public sealed class RecordingGroup : IDisposable
     }
 
     /// <summary>録音中に全体ゲインを変える。</summary>
-    public void SetMasterGain(double gainDb)
+    public void SetMasterGain(double gainDb) => SetMasterGain(new ChGain(gainDb, gainDb));
+
+    /// <summary>録音中に全体ゲインを左右別に変える。</summary>
+    public void SetMasterGain(ChGain gainDb)
     {
         foreach (var x in _sources) x.SetMasterGain(gainDb);
     }
