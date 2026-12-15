@@ -90,10 +90,16 @@ public sealed class ControlServer : IDisposable
         foreach (var c in targets)
             _ = Task.Run(async () =>
             {
-                try { await c.Send(line, ct.Value).ConfigureAwait(false); }
+                // 受け取る側が止まっていても、送信が溜まり続けないよう、一定時間で見切って接続を切る
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct.Value);
+                limit.CancelAfter(SendTimeoutMs);
+                try { await c.Send(line, limit.Token).ConfigureAwait(false); }
                 catch (Exception) { Drop(c); }
             });
     }
+
+    /// <summary>状態の通知1件を送る時間の上限（これを超えたら、受け取る側が止まったとみなして接続を切る）。</summary>
+    public const int SendTimeoutMs = 5000;
 
     /// <summary>購読している接続があるか（無ければ状態を組み立てなくてよい）。</summary>
     public bool HasSubscribers
