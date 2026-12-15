@@ -33,9 +33,9 @@ public sealed partial class RecordingSession
     }
 
     // ---- FFmpeg が止まったときの継続 ----
-    private const int MaxRecoveries = 3;                       // この回数を超えて短時間に続けて止まるときは、録音を止めて知らせる
-    private static readonly TimeSpan RecoveryWindow = TimeSpan.FromMinutes(1);
-    private readonly List<DateTime> _recoveries = new();
+    /// <summary>録音1回のあいだに、FFmpegが止まって継続してよい回数（手動・自動の分割は数えない）。超えたら録音を止めて保存する。</summary>
+    public const int MaxRecoveries = 5;
+    private int _recoveries;
 
     /// <summary>いま書いているファイルのFFmpegが止まった（別スレッドから）。新しいファイルへ切り替えて録音を続ける。続けられなければ Error。</summary>
     private void OnCurrentFailed(Track failed, string msg)
@@ -47,15 +47,13 @@ public sealed partial class RecordingSession
             lock (_splitLock)
             {
                 if (_stopped || !ReferenceEquals(failed, _current)) return;   // 停止済み、またはすでに切り替わっている
-                var now = DateTime.Now;
-                _recoveries.RemoveAll(t => now - t > RecoveryWindow);
-                if (_recoveries.Count < MaxRecoveries)
+                if (_recoveries < MaxRecoveries)
                 {
-                    _recoveries.Add(now);
+                    _recoveries++;
                     ok = SwitchAfterFailure(failed);
                 }
             }
-            if (ok) Notice?.Invoke(Loc.Get("recordingsession.recovered"));
+            if (ok) Notice?.Invoke(Loc.Get("recordingsession.recovered", _recoveries, MaxRecoveries));
             else Error?.Invoke(msg);
         });
     }
