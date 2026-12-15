@@ -94,7 +94,7 @@ public sealed partial class RecordingSession : IDisposable
         var track = new Track(index, path, encoder, start, time);
         encoder.Failed += msg =>
         {
-            if (track == _current) Error?.Invoke(msg);
+            if (track == _current) OnCurrentFailed(track, msg);
             else Notice?.Invoke((Loc.Get("recordingsession.s01") + " ") + msg);
         };
         return track;
@@ -233,7 +233,7 @@ public sealed partial class RecordingSession : IDisposable
         get
         {
             lock (_splitLock)
-                return _tracks.Select(t => t.Failure ?? t.Encoder.Failure).FirstOrDefault(f => f != null);
+                return _tracks.Where(t => !t.Recovered).Select(t => t.Failure ?? t.Encoder.Failure).FirstOrDefault(f => f != null);
         }
     }
 

@@ -28,6 +28,55 @@ public sealed partial class RecordingSession
         public string? Failure { get; set; }
         /// <summary>このファイルへ書いたPCMのバイト数（実際の音声の長さの確認用）。</summary>
         public long Bytes { get; set; }
+        /// <summary>書き出し中にFFmpegが止まったが、新しいファイルで録音を続けた（失敗として扱わない）。</summary>
+        public bool Recovered { get; set; }
+    }
+
+    // ---- FFmpeg が止まったときの継続 ----
+    private const int MaxRecoveries = 3;                       // この回数を超えて短時間に続けて止まるときは、録音を止めて知らせる
+    private static readonly TimeSpan RecoveryWindow = TimeSpan.FromMinutes(1);
+    private readonly List<DateTime> _recoveries = new();
+
+    /// <summary>いま書いているファイルのFFmpegが止まった（別スレッドから）。新しいファイルへ切り替えて録音を続ける。続けられなければ Error。</summary>
+    private void OnCurrentFailed(Track failed, string msg)
+    {
+        if (_stopped) { Error?.Invoke(msg); return; }
+        Task.Run(() =>
+        {
+            bool ok = false;
+            lock (_splitLock)
+            {
+                if (_stopped || !ReferenceEquals(failed, _current)) return;   // 停止済み、またはすでに切り替わっている
+                var now = DateTime.Now;
+                _recoveries.RemoveAll(t => now - t > RecoveryWindow);
+                if (_recoveries.Count < MaxRecoveries)
+                {
+                    _recoveries.Add(now);
+                    ok = SwitchAfterFailure(failed);
+                }
+            }
+            if (ok) Notice?.Invoke(Loc.Get("recordingsession.recovered"));
+            else Error?.Invoke(msg);
+        });
+    }
+
+    /// <summary>止まったファイルを閉じ、いまの位置から新しいファイルへ切り替える（_splitLock を持って呼ぶ）。</summary>
+    private bool SwitchAfterFailure(Track failed)
+    {
+        failed.Recovered = true;
+        var pos = _filler.Position;
+        var ready = _pending;   // 自動分割の準備済みがあればそれを使う
+        if (ready != null && _filler.CancelCut())
+        {
+            ready.Start = Splitter.Floor(pos);
+            ready.Time = DateTime.Now;
+            _filler.CutNow(() => Swap(ready, pos));
+            return true;
+        }
+        var next = Prepare(pos, DateTime.Now);
+        if (next == null) { failed.Recovered = false; return false; }
+        _filler.CutNow(() => Swap(next, pos));
+        return true;
     }
 
     // ---- 分割 ----
@@ -147,7 +196,7 @@ public sealed partial class RecordingSession
             // 名前の確定は1つずつ（同名の取り合いを避ける）
             lock (FinalizeLock)
                 t.Result = _plan.FinishTrack(t.TempPath, t.Index, t.Time, t.Start, t.End, _ffmpeg);
-            if (t.Failure == null && File.Exists(t.Result.Path)) Saved?.Invoke(t.Result.Path);
+            if ((t.Failure == null || t.Recovered) && File.Exists(t.Result.Path)) Saved?.Invoke(t.Result.Path);
             if (announce && t.Failure == null)
             {
                 var msg = (Loc.Get("recordingsession.split.s02") + " ") + t.Result.Path + Loc.Get("recordingsession.split.s03", (SecondsOf(t)).ToString("0.00"));
