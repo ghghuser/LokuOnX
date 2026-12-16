@@ -26,7 +26,7 @@ public partial class DeviceList : UserControl
         public readonly TextBlock NameText = new();  // 入力の名前（ダブルクリックで変更）
         public readonly TextBox NameBox = new();     // 名前の入力欄（変更中だけ出す）
         public readonly Button FxButton = new();     // この入力のエフェクトを開く（M11-4）
-        public readonly GainMeter Gain = new(2, 6, true);   // 左右2本の細いメーター＋つまみ（動かし方は3通り。M15）
+        public readonly GainMeter Gain = new(2, 7, true);   // 左右2本の細いメーター＋つまみ（動かし方は3通り。M15。高さは3通りとも同じ）
         public readonly Button ResetButton = new();  // ゲインを 0 dB（バランスは中央）に戻す（↺）
         public readonly Button ModeButton = new();   // ゲインの動かし方の切り替え（≡ 左右一括／⇅ 左右それぞれ／⇄ バランス）
         public readonly StackPanel MeterBox = new();   // メーター＋その下のdB目盛り
@@ -564,9 +564,9 @@ public partial class DeviceList : UserControl
         }
         row.GainText.FontSize = g.Mode switch { 0 => 12, 1 => 9, _ => 10 };
         // 左右それぞれ: 1行の高さを棒の間隔（6＋3）に合わせて、L・R の数字を各棒の高さにそろえる。目盛りの数字は消す
-        row.GainText.LineHeight = g.Mode == 1 ? 9 : double.NaN;
+        row.GainText.LineHeight = g.Mode == 1 ? 9 : double.NaN;   // 棒6px＋隙間3px
         row.GainText.LineStackingStrategy = g.Mode == 1 ? LineStackingStrategy.BlockLineHeight : LineStackingStrategy.MaxHeight;
-        row.Scale.Visibility = g.Mode != 0 ? Visibility.Collapsed : Visibility.Visible;
+        row.Scale.Centered = g.Mode == 2;   // 目盛りは3通りとも出す（バランスは左右対称）
         row.ModeButton.Content = g.Mode switch { 1 => "⇅", 2 => "⇄", _ => "≡" };
         row.ModeButton.ToolTip = Loc.Get("devlist.mode." + g.Mode);
     }

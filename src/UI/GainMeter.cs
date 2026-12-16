@@ -21,7 +21,8 @@ public sealed class GainMeter : Grid
     private readonly Border _thumbR = new();   // 左右それぞれのときの、右の棒のつまみ
     private readonly Border _center = new();   // バランスのときの、中央の目印
     private readonly TextBlock _lblL = new(), _lblR = new();   // バランスのときの、左右の端の「L」「R」
-    private const double GapNormal = 1, GapSplit = 3;   // 2本の棒の間（左右それぞれのときだけ、ほんのわずかに広げる）
+    private const double GapNormal = 1, GapSplit = 3;   // 2本の棒の間（左右それぞれのときだけ広げる。その分、棒を1px細くして、全体の高さは3通りとも同じ）
+    private readonly TextBlock _letterL = new(), _letterR = new();   // 左右それぞれのときの、つまみの中の「L」「R」
     private readonly bool _modes;
     private readonly double _barHeight;
     private double _min = -30, _max = 20, _value, _valueR, _balance;
@@ -40,27 +41,33 @@ public sealed class GainMeter : Grid
         _barHeight = barHeight;
         Background = Brushes.Transparent;   // 棒のすき間でもクリックできるように
         Cursor = Cursors.Hand;
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         for (int i = 0; i < Math.Max(1, bars); i++)
         {
-            var b = new LevelBar { Height = barHeight };
-            if (i < bars - 1) b.Margin = new Thickness(0, 0, 0, 1);
-            stack.Children.Add(b);
+            var b = new LevelBar { Height = barHeight, VerticalAlignment = VerticalAlignment.Top };
             _bars.Add(b);
+            Children.Add(b);   // 位置は Place が決める（ふつう・左右それぞれ＝縦に並べる／バランス＝左右に並べる）
         }
-        Children.Add(stack);
-        MinHeight = bars * barHeight + (bars - 1) * GapSplit + 8;   // つまみ・棒の間隔が変わっても、行の高さは変えない
+        MinHeight = StackHeight + 8;   // どの動かし方でも、棒＋つまみの高さは同じ
+        foreach (var (t, tb) in new[] { (_thumb, _letterL), (_thumbR, _letterR) })
+        {
+            tb.Text = t == _thumb ? "L" : "R";
+            tb.FontSize = barHeight < 9 ? 8 : 9.5;
+            tb.FontWeight = FontWeights.Bold;
+            tb.Foreground = new SolidColorBrush(Color.FromRgb(0x2B, 0x26, 0x16));
+            tb.HorizontalAlignment = HorizontalAlignment.Center;
+            tb.VerticalAlignment = VerticalAlignment.Center;
+        }
         SetupThumb(_thumb);
         Children.Add(_thumb);
         SetupThumb(_thumbR);
         _thumbR.Visibility = Visibility.Collapsed;
         Children.Add(_thumbR);
-        _center.Width = 1;
-        _center.Height = bars * barHeight + (bars - 1);
+        _center.Width = 1.5;
+        _center.Height = StackHeight;
         _center.HorizontalAlignment = HorizontalAlignment.Left;
         _center.VerticalAlignment = VerticalAlignment.Center;
         _center.IsHitTestVisible = false;
-        _center.Opacity = 0.55;
+        _center.Opacity = 0.8;
         _center.Visibility = Visibility.Collapsed;
         _center.SetResourceReference(Border.BackgroundProperty, "WindowFg");
         SetZIndex(_center, 4);
@@ -82,6 +89,9 @@ public sealed class GainMeter : Grid
         }
         SizeChanged += (_, _) => Place();
     }
+
+    /// <summary>棒を縦に重ねた高さ（動かし方によらず一定。バランスの棒の高さもこれ）。</summary>
+    private double StackHeight => _bars.Count * _barHeight + (_bars.Count - 1) * GapNormal;
 
     private static void SetupThumb(Border t)
     {
@@ -274,33 +284,62 @@ public sealed class GainMeter : Grid
 
     private void Place()
     {
-        if (_bars.Count == 2)
+        bool two = _bars.Count == 2;
+        if (two)
         {
             // バランスのときは、メーターも真ん中から L は左へ・R は右へ伸ばす
             _bars[0].Direction = _mode == 2 ? -1 : 0;
             _bars[1].Direction = _mode == 2 ? 1 : 0;
+            _bars[0].ShowClip = _mode != 2;
         }
         if (ActualWidth <= 0 || _max <= _min) return;
         double w = BarWidth;
-        double gap = _mode == 1 && _bars.Count == 2 ? GapSplit : GapNormal;
-        if (_bars.Count == 2) _bars[0].Margin = new Thickness(0, 0, 0, gap);
-        double stack = _bars.Count * _barHeight + (_bars.Count - 1) * gap;
+        double stack = StackHeight;
         double top = Math.Max(0, (ActualHeight - stack) / 2);
         double X(double v, double tw) => (v - _min) / (_max - _min) * w - tw / 2;
         _lblL.Visibility = _lblR.Visibility = _mode == 2 ? Visibility.Visible : Visibility.Collapsed;
-        if (_mode == 1)
+        // 棒の置き方
+        if (two && _mode == 2)
         {
-            // 左右それぞれ: L・R の棒に1つずつ（背の低いつまみ。ほんのわずかに大きめ）
-            double tw = 9, h = _barHeight + 6;
+            // バランス: L・R を同じ高さで左右に並べる（高さは縦に2本重ねたときと同じ）
+            double mid = w / 2;
+            _bars[0].Height = _bars[1].Height = stack;
+            _bars[0].HorizontalAlignment = _bars[1].HorizontalAlignment = HorizontalAlignment.Left;
+            _bars[0].Margin = new Thickness(0, top, 0, 0);
+            _bars[0].Width = Math.Max(1, mid - 0.5);
+            _bars[1].Margin = new Thickness(mid + 0.5, top, 0, 0);
+            _bars[1].Width = Math.Max(1, ActualWidth - mid - 0.5);
+        }
+        else
+        {
+            double bh = two && _mode == 1 ? _barHeight - 1 : _barHeight;   // 左右それぞれは隙間が広い分、棒を1px細く
+            double gap = two && _mode == 1 ? GapSplit : GapNormal;
+            for (int i = 0; i < _bars.Count; i++)
+            {
+                var bar = _bars[i];
+                bar.Height = bh;
+                bar.Width = double.NaN;
+                bar.HorizontalAlignment = HorizontalAlignment.Stretch;
+                bar.Margin = new Thickness(0, top + i * (bh + gap), 0, 0);
+            }
+        }
+        if (_mode == 1 && two)
+        {
+            // 左右それぞれ: L・R の棒に1つずつ。つまみの中に「L」「R」を入れる
+            double tw = 11, bh = _barHeight - 1, h = bh + 6;
             _thumb.Width = _thumbR.Width = tw;
             _thumb.Height = _thumbR.Height = h;
+            _thumb.Child = _letterL;
+            _thumbR.Child = _letterR;
             _thumb.VerticalAlignment = _thumbR.VerticalAlignment = VerticalAlignment.Top;
             _thumb.Margin = new Thickness(X(_value, tw), top - 3, 0, 0);
-            _thumbR.Margin = new Thickness(X(_valueR, tw), top + _barHeight + gap - 3, 0, 0);
+            _thumbR.Margin = new Thickness(X(_valueR, tw), top + bh + GapSplit - 3, 0, 0);
             _thumbR.Visibility = Visibility.Visible;
             _center.Visibility = Visibility.Collapsed;
             return;
         }
+        _thumb.Child = null;
+        _thumbR.Child = null;
         _thumb.Width = 8;
         _thumb.Height = stack + 8;
         _thumb.VerticalAlignment = VerticalAlignment.Center;
@@ -308,7 +347,7 @@ public sealed class GainMeter : Grid
         if (_mode == 2)
         {
             _thumb.Margin = new Thickness((_balance + 1) / 2 * w - _thumb.Width / 2, 0, 0, 0);
-            _center.Margin = new Thickness(w / 2 - 0.5, 0, 0, 0);
+            _center.Margin = new Thickness(w / 2 - 0.75, 0, 0, 0);
             _center.Visibility = Visibility.Visible;
         }
         else

@@ -26,6 +26,7 @@ public sealed class OutputMeter : Grid
     /// <summary>ゲインの動かし方の切り替えボタン（≡ 左右一括／⇅ 左右それぞれ／⇄ バランス）。</summary>
     public Button ModeButton { get; } = new();
 
+    private readonly TextBlock _labelL = Label("L"), _labelR = Label("R");   // 左の「L」「R」（バランスのときは、メーターの両端に出るので隠す）
     private readonly LevelScale _scale = new() { Margin = new Thickness(0, 2, 0, 0) };
 
     /// <summary>録音コンソール用（XAML から作られる。XAML は引数なしのコンストラクターが必須なので、省略可能な引数では代用できない）。</summary>
@@ -56,8 +57,8 @@ public sealed class OutputMeter : Grid
         head.Children.Add(new TextBlock { Text = heading, FontSize = 11, Opacity = 0.65, VerticalAlignment = VerticalAlignment.Center });
         SetColumnSpan(head, 2);
         Add(head, 0, 0);
-        Add(Label("L"), 1, 0);
-        Add(Label("R"), 2, 0);
+        Add(_labelL, 1, 0);
+        Add(_labelR, 2, 0);
         SetRowSpan(_gain, 2);
         _gain.VerticalAlignment = VerticalAlignment.Top;
         Add(_gain, 1, 1);
@@ -104,7 +105,8 @@ public sealed class OutputMeter : Grid
             default: GainText.Text = GainLabel(g.Value); break;
         }
         GainText.FontSize = g.Mode == 0 ? 12 : 10.5;
-        _scale.Visibility = g.Mode == 2 ? Visibility.Collapsed : Visibility.Visible;   // バランスは半分の幅に -60〜0 dB なので、目盛りは合わない
+        _scale.Centered = g.Mode == 2;   // バランスは真ん中が -60・左右の端が 0 の目盛り
+        _labelL.Visibility = _labelR.Visibility = g.Mode == 2 ? Visibility.Hidden : Visibility.Visible;
         ModeButton.Content = g.Mode switch { 1 => "⇅", 2 => "⇄", _ => "≡" };
         ModeButton.ToolTip = Loc.Get("devlist.mode." + g.Mode);
         if (g.AnyMuted)

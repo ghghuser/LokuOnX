@@ -39,7 +39,6 @@ public sealed class LevelBar : FrameworkElement
     private static readonly Brush Back = Frozen(new SolidColorBrush(Color.FromArgb(0x40, 0x80, 0x80, 0x80)));
     private static readonly Brush ClipOff = Frozen(new SolidColorBrush(Color.FromArgb(0x70, 0x80, 0x80, 0x80)));
     private static readonly Brush HoldLine = Frozen(new SolidColorBrush(Color.FromRgb(0xF2, 0xF2, 0xF2)));
-    private static readonly Brush CenterTick = Frozen(new SolidColorBrush(Color.FromArgb(0xA0, 0xC0, 0xC0, 0xC0)));
     private static readonly Pen HoldEdge = FrozenPen(new Pen(new SolidColorBrush(Color.FromArgb(0x70, 0, 0, 0)), 0.5));
 
     private double _level;
@@ -49,10 +48,23 @@ public sealed class LevelBar : FrameworkElement
     private bool _muted;
 
     private int _direction;
+    private bool _showClip = true;
+
+    /// <summary>右端のクリップ表示を出すか（バランスの左の棒は出さない）。</summary>
+    public bool ShowClip
+    {
+        get => _showClip;
+        set
+        {
+            if (_showClip == value) return;
+            _showClip = value;
+            InvalidateVisual();
+        }
+    }
 
     public LevelBar() => Height = 9;
 
-    /// <summary>伸びる向き。0＝左端から右へ（ふつう）／-1＝真ん中から左へ／+1＝真ん中から右へ（バランスのとき、L と R の棒を左右に分けて伸ばす）。</summary>
+    /// <summary>伸びる向き。0＝左端から右へ（ふつう）／-1＝棒の右端（真ん中側）から左へ／+1＝棒の左端（真ん中側）から右へ（バランスのとき、L の棒を左半分・R の棒を右半分に並べて、真ん中から外へ伸ばす）。</summary>
     public int Direction
     {
         get => _direction;
@@ -119,8 +131,9 @@ public sealed class LevelBar : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         double w = ActualWidth, h = ActualHeight;
-        if (w <= ClipWidth + Gap || h <= 0) return;
-        double barW = w - ClipWidth - Gap;
+        double reserve = _showClip ? ClipWidth + Gap : 0;
+        if (w <= reserve + 1 || h <= 0) return;
+        double barW = w - reserve;
         double r = Math.Min(Radius, h / 2);
         dc.DrawRoundedRectangle(_muted ? MeterColors.MutedBg : ((TryFindResource("MeterBg") ?? TryFindResource("LaneBg")) as Brush ?? Back), null, new Rect(0, 0, barW, h), r, r);
         if (_direction != 0) RenderCentered(dc, barW, h);
@@ -144,18 +157,16 @@ public sealed class LevelBar : FrameworkElement
                 dc.DrawRectangle(HoldLine, HoldEdge, new Rect(Math.Max(0, x - 1), 0, 2, h));
             }
         }
+        if (!_showClip) return;
         bool clip = DateTime.Now < _clipUntil;
         dc.DrawRoundedRectangle(clip ? MeterColors.Red : _muted ? MeterColors.Muted : ClipOff, null,
             new Rect(barW + Gap, 0, ClipWidth, h), r, r);
     }
 
-    /// <summary>真ん中から左右どちらかへ伸ばす描き方（バランスのとき）。半分の幅に -60〜0 dB を割り当てる。</summary>
+    /// <summary>真ん中（棒の内側の端）から外へ伸ばす描き方（バランスのとき）。棒の全幅に -60〜0 dB を割り当てる。</summary>
     private void RenderCentered(DrawingContext dc, double barW, double h)
     {
-        double half = barW / 2;
-        double dir = _direction;
-        // 割合 f（0〜1）を x 座標にする（真ん中が 0、端が 1）
-        double X(double f) => half + dir * half * f;
+        double X(double f) => _direction < 0 ? barW * (1 - f) : barW * f;
         Rect Band(double f0, double f1)
         {
             double a = X(f0), b = X(f1);
@@ -172,7 +183,5 @@ public sealed class LevelBar : FrameworkElement
             double x = X(Math.Min(1, _hold));
             dc.DrawRectangle(HoldLine, HoldEdge, new Rect(Math.Clamp(x - 1, 0, Math.Max(0, barW - 2)), 0, 2, h));
         }
-        // 真ん中の目印（棒の内側の端）
-        dc.DrawRectangle(CenterTick, null, new Rect(half - 0.5, 0, 1, h));
     }
 }
